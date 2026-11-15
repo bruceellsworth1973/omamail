@@ -5,10 +5,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 binary="$root/target/debug/omamail"
 
 build_backend() {
-  cargo build --locked \
-    --manifest-path "$root/Cargo.toml" \
-    --target-dir "$root/target" \
-    --bin omamail
+  (cd "$root" && cargo build --locked --target-dir "$root/target" --bin omamail)
 }
 
 case "${1-}" in

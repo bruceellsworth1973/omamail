@@ -293,6 +293,12 @@ Current integrated-checkout audit on 2026-09-14: macOS arm64, Linux x86_64, and 
 
 ## Local verification
 
+Every local build path (`./dev`, `make backend`, `make test-*`, `make app-build`, `make install`, `cargo` run anywhere in
+the checkout) compiles into one build cache, `~/.cache/cargo-build/omamail`, set as `[build] build-dir` in the
+checkout's `.cargo/config.toml` (a local file, excluded from git, which also keeps local release builds incremental).
+`target/` and `target/standalone/` hold only the finished binaries; cargo is always run from the checkout so the
+setting applies.
+
 For the standalone host, run `make app-build` to build and `make app-run` to launch from source resources. Linux and macOS builds include the native AI feature; Windows continues to omit its runtime capability. `make test-app-qml` builds the host and runs its composition test. A fuller local native check is:
 
 ```sh
@@ -319,7 +325,7 @@ shell has no `OMAMAIL_BIN` development override, which would otherwise select th
 binary instead of testing the missing-runtime screen.
 
 To try the latest checkout in the desktop, run `make install`. It first builds
-with `cargo build --locked --release` into this checkout's `target/` directory,
+with `cargo build --locked --release`, putting the binary in this checkout's `target/` directory
 regardless of `CARGO_TARGET_DIR`, then stages and verifies that binary before
 atomically replacing `${XDG_DATA_HOME:-~/.local/share}/omamail/bin/omamail`. When its version is ahead of the
 release pin, it must match the Git checkout's Cargo package version. The explicit
