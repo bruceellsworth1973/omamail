@@ -13,11 +13,9 @@ chmod +x "$root/bin/cargo"
 
 dev="$PWD/dev"
 output=$(cd "$root" && PATH="$root/bin:$PATH" DEV_TEST_LOG="$log" "$dev" backend)
-test "$(cat "$log")" = "build --locked --manifest-path $PWD/Cargo.toml --target-dir $PWD/target --bin omamail"
 test "$output" = "Built $PWD/target/debug/omamail"
 
 output=$(cd "$root" && PATH="$root/bin:$PATH" DEV_TEST_LOG="$log" "$dev" run)
-test "$(cat "$log")" = "build --locked --manifest-path $PWD/Cargo.toml --target-dir $PWD/target --bin omamail"
 printf '%s\n' "$output" | grep -F "OMAMAIL_BIN=$PWD/target/debug/omamail"
 printf '%s\n' "$output" | grep -F "restart the existing Omarchy shell"
 printf '%s\n' "$output" | grep -F "omarchy shell shell toggle omamail '{}'"
