@@ -410,10 +410,14 @@ def run(command):
             with locked():
                 if command == "install":
                     install(required, architecture)
+                    cli_link(True)
                 elif command == "install-local":
                     required = install_local(required)
                     result["requiredVersion"] = required
+                    cli_link(True)
                 elif command == "uninstall":
+                    if cli_installed():
+                        cli_link(False)
                     safe_path(BINARY)
                     local_build = LOCAL_BUILD
                     safe_path(local_build)

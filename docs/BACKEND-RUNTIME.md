@@ -28,14 +28,19 @@ host even across redirects, and SOCKS-style proxies are not supported. A
 failed installation preserves the working runtime. Checksums protect
 integrity, not against a compromised publisher.
 
-`python3 scripts/backend-runtime.py enable-cli` explicitly creates
-`~/.local/bin/omamail` as a symlink to that same private executable; it refuses
-an unrelated file or link. An owned link into a previous Omamail plugin checkout's
-runtime is repointed without modifying that watched directory. Nothing edits PATH. Run `disable-cli` before removing
-the plugin, since Omarchy has no verified uninstall hook for that external link.
-`scripts/uninstall-backend.sh` removes the runtime only. Neither operation deletes
+Installing the backend (`install`, `install-local`) also puts `omamail` on the
+user's PATH: `~/.local/bin/omamail`, the XDG user executable directory, a
+symlink to that same private executable. Other desktop apps run it there
+(`omamail contacts`). The install refuses an unrelated file or link at that path
+and reports it. `python3 scripts/backend-runtime.py enable-cli` creates the
+link again after a `disable-cli`; an owned link into a previous Omamail plugin
+checkout's runtime is repointed without modifying that watched directory.
+Nothing edits PATH. Uninstalling the backend removes the link with the runtime.
+Run `disable-cli` before removing the plugin, since Omarchy has no verified
+uninstall hook for that external link. `scripts/uninstall-backend.sh` removes
+the runtime and its link only. Neither operation deletes
 accounts, drafts, caches or keyring entries. Marketplace checkouts contain no
-symlinks; the optional CLI link is outside the checkout.
+symlinks; the CLI link is outside the checkout.
 
 For development, `./dev backend` builds the binary and `./dev run` builds then
 prints environment and launch instructions. It does not open or restart the

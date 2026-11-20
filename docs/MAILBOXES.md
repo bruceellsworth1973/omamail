@@ -106,7 +106,7 @@ server is set.
 
 The sent copy is filed by Omamail rather than left to the server: a message handed to SMTP submission lands nowhere on its own. It goes to the server's own Sent folder, named by the server rather than guessed, and arrives already marked read; a server that reports no Sent folder holds no copy, and the status row says so. One thing worth knowing: a Gmail account read over IMAP has Google file its own copy of anything sent through Gmail's SMTP, so those accounts hold two.
 
-If you enabled the optional CLI link, first run
+Installing the backend links `omamail` into `~/.local/bin`; first run
 `python3 scripts/backend-runtime.py disable-cli` from the plugin directory.
 Omarchy has no verified uninstall hook to remove that external link for you.
 Then remove the plugin:

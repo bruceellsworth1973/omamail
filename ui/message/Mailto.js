@@ -39,10 +39,15 @@ function appendAddresses(list, value) {
 }
 
 function emptyDraft() {
-  return { to: "", cc: "", bcc: "", subject: "", body: "" }
+  return { to: "", cc: "", bcc: "", subject: "", body: "", attachments: [], refusedAttachments: [] }
 }
 
-function parse(entry) {
+function isAttachmentPath(value) {
+  var path = String(value || "")
+  return path.charAt(0) === "/" && !/[\x00-\x1f]/.test(path)
+}
+
+function parse(entry, takesAttachments) {
   var text = String(entry || "").trim()
   if (!/^mailto:/i.test(text)) return null
   var rest = text.substring(7)
@@ -55,6 +60,8 @@ function parse(entry) {
   var bcc = []
   var subject = ""
   var body = ""
+  var attachments = []
+  var refusedAttachments = []
   appendAddresses(to, path)
   if (mark >= 0) {
     var pairs = rest.substring(mark + 1).split("&")
@@ -69,6 +76,10 @@ function parse(entry) {
       else if (key === "bcc") appendAddresses(bcc, headerSafe(raw))
       else if (key === "subject") subject = headerSafe(raw)
       else if (key === "body") body = bodyText(raw)
+      else if (key === "attach" && takesAttachments === true) {
+        if (isAttachmentPath(raw)) attachments.push(raw)
+        else refusedAttachments.push(raw)
+      }
     }
   }
   return {
@@ -76,7 +87,9 @@ function parse(entry) {
     cc: cc.join(", "),
     bcc: bcc.join(", "),
     subject: subject,
-    body: body
+    body: body,
+    attachments: attachments,
+    refusedAttachments: refusedAttachments
   }
 }
 
@@ -85,7 +98,7 @@ function parse(entry) {
 // the user already had.
 function draftFromPayload(payload) {
   if (!payload || typeof payload !== "object") return null
-  if (payload.mailto) return parse(payload.mailto)
+  if (payload.mailto) return parse(payload.mailto, true)
   if (payload.compose === true) return emptyDraft()
   return null
 }

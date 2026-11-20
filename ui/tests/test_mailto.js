@@ -4,7 +4,7 @@ const { load, deepEqual } = require("./load")
 const mailto = load("message/Mailto.js")
 
 function draft(to, cc, bcc, subject, body) {
-  return { to: to, cc: cc, bcc: bcc, subject: subject, body: body }
+  return { to: to, cc: cc, bcc: bcc, subject: subject, body: body, attachments: [], refusedAttachments: [] }
 }
 
 // ------------------------------------------------------------------ parse

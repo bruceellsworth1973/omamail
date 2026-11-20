@@ -1,6 +1,7 @@
 use clap::{CommandFactory, Parser, Subcommand};
 use std::io::{self, Read};
 mod call;
+mod contacts;
 mod mail;
 mod output;
 
@@ -55,6 +56,8 @@ enum Command {
         #[command(subcommand)]
         command: ListCommand,
     },
+    #[command(about = "Print every known contact as JSON: name and address, one entry per address")]
+    Contacts,
     /// Inspect mail provider capabilities
     Providers {
         #[command(subcommand)]
@@ -149,6 +152,7 @@ pub fn run() {
         std::process::exit(1);
     });
     let empty = serde_json::json!({});
+    let prints_json = cli.json || matches!(command, Command::Contacts);
     let envelope = matches!(
         command,
         Command::Call { .. }
@@ -177,6 +181,7 @@ pub fn run() {
         Command::Info => runtime.block_on(session.dispatch("system.info", &empty)),
         Command::Accounts { .. } => runtime.block_on(session.dispatch("accounts.list", &empty)),
         Command::Providers { .. } => runtime.block_on(session.dispatch("providers.list", &empty)),
+        Command::Contacts => runtime.block_on(contacts::address_book(&session)),
         Command::Message { .. } => parse_message(),
         Command::Version => {
             if !cli.json {
@@ -195,5 +200,5 @@ pub fn run() {
         #[cfg(all(feature = "agent", unix))]
         Command::AgentOpencodeServer => unreachable!(),
     };
-    output::print_result(result, cli.json, envelope);
+    output::print_result(result, prints_json, envelope);
 }

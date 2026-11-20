@@ -53,6 +53,14 @@ printf '{}' | omamail call system.info --json
 omamail message parse --json < message.eml
 ```
 
+`omamail contacts` prints the address book as JSON whether or not `--json` is
+given: every contact the local discovery finds (`contacts.suggest`) and each
+Gmail account's Google Contacts (`contacts.google`), one entry per address,
+`[{"name": "...", "address": "..."}]`. Local sources come first; an address
+listed twice keeps one entry, and a name beats no name. A listing that cannot be
+read fails the command with its error code. This is the address book other
+desktop apps (a file manager's Share → Mail) search for a recipient.
+
 Pretty-mode operation errors go to stderr and exit 1; JSON-mode operation errors
 go to stdout as `{"ok":false,"error":{"code":"..."}}` and exit 1.
 Invalid command syntax exits 2. `--version` retains the installer's plain version
