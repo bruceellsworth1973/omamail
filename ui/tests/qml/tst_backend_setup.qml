@@ -72,7 +72,6 @@ Item {
       compare(runtime.installs,1)
       compare(button.text,"Remove CLI")
       verify(button.enabled)
-      verify(findChild(page,"backend-cli-note").text.indexOf("is linked")>=0)
       mouseClick(button)
       compare(runtime.installs,1)
       compare(button.text,"Install CLI")

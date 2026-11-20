@@ -148,8 +148,8 @@ Column {
       visible: installCli.visible
       wrapMode: Text.WordWrap
       text: root.runtime && root.runtime.cliInstalled
-        ? "omamail is linked in ~/.local/bin. Remove CLI deletes only this link; the mail backend stays installed."
-        : "Optional. Links the installed backend to ~/.local/bin/omamail on your PATH for use in the terminal."
+        ? "On PATH: ~/.local/bin/omamail"
+        : "Not on PATH"
       color: root.dimColor
       font.family: root.panelFontFamily
       font.pixelSize: Style.font.bodySmall

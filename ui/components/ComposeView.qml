@@ -703,6 +703,16 @@ DropArea {
     }
     if (mode === "draft") loadDraftAttachments(messageId, attachments)
     userModified = false
+    attachMailtoFiles(values)
+  }
+
+  function attachMailtoFiles(values) {
+    var paths = Array.isArray(values.attachments) ? values.attachments : []
+    var refused = Array.isArray(values.refusedAttachments) ? values.refusedAttachments : []
+    for (var i = 0; i < paths.length; i++) enqueueAttach("read", String(paths[i]))
+    for (var j = 0; j < refused.length; j++)
+      if (service && typeof service.fail === "function")
+        service.fail("Could not attach " + String(refused[j]) + ": not a file path")
   }
 
   // Where the keyboard goes when composing becomes the context. A reply starts
