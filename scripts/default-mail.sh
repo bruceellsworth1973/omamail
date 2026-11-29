@@ -38,6 +38,7 @@ bindings_block() {
 $BLOCK_BEGIN
 hl.unbind("SUPER + SHIFT + E")
 hl.unbind("SUPER + SHIFT + ALT + E")
+hl.unbind("SUPER + M")
 o.bind("SUPER + M", "Email", "omarchy-shell shell summon omamail '{}'")
 o.bind("SUPER + ALT + M", "New email", "omarchy-shell shell summon omamail '{\"compose\":true}'")
 $BLOCK_END
