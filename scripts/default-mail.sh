@@ -1,28 +1,5 @@
 #!/bin/sh
-# Makes Omamail the desktop's mail client, or hands the job back.
-#
-#   default-mail.sh on <plugin-dir>   claim mailto: and put mail on SUPER+M
-#   default-mail.sh off               restore Omarchy's own email bindings
-#   default-mail.sh status            print `default` or `not-default`
-#
-# Two things decide "which mail client" on Omarchy, and a switch that moved
-# only one would leave the other opening HEY:
-#
-#   - the x-scheme-handler/mailto default, which register-mailto.sh owns
-#   - SUPER+SHIFT+E and SUPER+SHIFT+ALT+E, Omarchy's email keys, unbound by a
-#     managed block in ~/.config/hypr/bindings.lua (hl.unbind + o.bind, the
-#     documented pattern), which puts mail on SUPER+M and SUPER+ALT+M instead
-#     (zeus: the owner's choice of keys)
-#
-# Omarchy's own files are never touched. `off` removes the block and leaves the
-# file byte-identical to what it was before `on`; the mailto default stays with
-# Omamail because Omarchy ships no handler to give it back to.
 set -eu
-
-CONFIG_HOME=${XDG_CONFIG_HOME:-${HOME:?}/.config}
-BINDINGS_FILE="$CONFIG_HOME/hypr/bindings.lua"
-BLOCK_BEGIN="-- >>> omamail default mail client, do not edit by hand"
-BLOCK_END="-- <<< omamail default mail client"
 
 fail() {
   printf '%s\n' "$1" >&2
@@ -31,49 +8,6 @@ fail() {
 
 usage() {
   fail 'usage: default-mail.sh on <plugin-dir> | off | status'
-}
-
-bindings_block() {
-  cat <<EOF
-$BLOCK_BEGIN
-hl.unbind("SUPER + SHIFT + E")
-hl.unbind("SUPER + SHIFT + ALT + E")
-hl.unbind("SUPER + M")
-o.bind("SUPER + M", "Email", "omarchy-shell shell summon omamail '{}'")
-o.bind("SUPER + ALT + M", "New email", "omarchy-shell shell summon omamail '{\"compose\":true}'")
-$BLOCK_END
-EOF
-}
-
-has_block() {
-  [ -f "$BINDINGS_FILE" ] && grep -qxF -- "$BLOCK_BEGIN" "$BINDINGS_FILE"
-}
-
-remove_block() {
-  has_block || return 0
-  tmp=$(mktemp "$BINDINGS_FILE.XXXXXX")
-  # Drop the block and the blank line added above it, so on then off
-  # round-trips the file exactly.
-  awk -v begin="$BLOCK_BEGIN" -v end="$BLOCK_END" '
-    $0 == begin { inblock = 1; blanks = 0; next }
-    inblock { if ($0 == end) inblock = 0; next }
-    /^$/ { blanks++; next }
-    { for (; blanks > 0; blanks--) print ""; print }
-  ' "$BINDINGS_FILE" > "$tmp"
-  mv "$tmp" "$BINDINGS_FILE"
-}
-
-add_block() {
-  mkdir -p "$(dirname "$BINDINGS_FILE")"
-  [ -f "$BINDINGS_FILE" ] || : > "$BINDINGS_FILE"
-  remove_block
-  printf '\n%s\n' "$(bindings_block)" >> "$BINDINGS_FILE"
-}
-
-reload_hyprland() {
-  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
-    hyprctl reload >/dev/null 2>&1 || true
-  fi
 }
 
 mailto_default() {
@@ -86,20 +20,17 @@ case "${1:-}" in
     [ "$#" -eq 2 ] || usage
     plugin_dir=$(cd "$2" && pwd)
     sh "$plugin_dir/scripts/register-mailto.sh" "$plugin_dir" --claim-default
-    add_block
-    reload_hyprland
     printf '%s\n' 'Omamail is now the default mail client.'
-    printf '%s\n' 'SUPER+M opens Omamail; SUPER+ALT+M starts a new message.'
     ;;
   off)
     [ "$#" -eq 1 ] || usage
-    remove_block
-    reload_hyprland
-    printf '%s\n' "SUPER+SHIFT+E is Omarchy's own email binding again."
+    list="${XDG_CONFIG_HOME:-${HOME:?}/.config}/mimeapps.list"
+    [ ! -f "$list" ] || sed -i '/^x-scheme-handler\/mailto=omamail\.desktop;*$/d' "$list"
+    printf '%s\n' 'Omamail is no longer the default mail client.'
     ;;
   status)
     [ "$#" -eq 1 ] || usage
-    if has_block && [ "$(mailto_default)" = omamail.desktop ]; then
+    if [ "$(mailto_default)" = omamail.desktop ]; then
       printf '%s\n' default
     else
       printf '%s\n' not-default

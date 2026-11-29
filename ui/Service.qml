@@ -456,9 +456,9 @@ Item {
     mailtoInstaller.running = true
   }
 
-  // Whether mailto: links and SUPER+M open Omamail. Empty
+  // Whether mailto: links open Omamail. Empty
   // until default-mail.sh has been asked; the settings page asks on open,
-  // because either half can change behind this window's back.
+  // because it can change behind this window's back.
   property string defaultMailClient: ""
   property bool defaultMailClientBusy: false
   property string defaultMailClientError: ""

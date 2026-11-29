@@ -461,9 +461,8 @@ Column {
 
   // --------------------------------------------------- default mail client
   //
-  // Omarchy opens HEY's web app on SUPER+SHIFT+E, and mailto: links go to
-  // whatever claimed them. scripts/default-mail.sh moves both, and undoing it
-  // gives the key back to Omarchy.
+  // mailto: links go to whatever claimed them; scripts/default-mail.sh claims
+  // them or lets go.
 
   Text {
     id: mailClientHeading

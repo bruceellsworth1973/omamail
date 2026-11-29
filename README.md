@@ -72,9 +72,7 @@ See [mailbox setup](docs/MAILBOXES.md) for provider instructions and limitations
 
 ## Make Omamail the default mail client
 
-Omarchy opens HEY's web app on `SUPER+SHIFT+E`. Choose **Settings → Default mail client → Set as default** to make Omamail open `mailto:` links, `SUPER+SHIFT+E`, and `SUPER+SHIFT+ALT+E` for a new message.
-
-The key bindings go in a clearly marked block in `~/.config/hypr/bindings.lua`; Omarchy's own files are never changed. **Undo** removes the block and leaves the file as it was.
+Choose **Settings → Default mail client → Set as default** to make Omamail open `mailto:` links. **Undo** lets them go. `SUPER+M` opens Omamail and `SUPER+ALT+M` starts a new message: both are declared in Omarchy's own binding files (chaos, `patches/shell/270-keys-one-writer.patch`).
 
 ## Open the Omarchy plugin from the keyboard
 
