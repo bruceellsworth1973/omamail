@@ -182,7 +182,8 @@ async fn stalled_error_body_is_bounded_and_does_not_erase_http_status() {
     let task = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut request = [0; 8192];
-        socket.read(&mut request).await.unwrap();
+        let request_length = socket.read(&mut request).await.unwrap();
+        assert!(request_length > 0, "the client sent no request");
         socket
             .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 100\r\n\r\n")
             .await

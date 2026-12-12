@@ -81,6 +81,7 @@ mod private_secret_service {
     const CHILD_TEST_VARIABLE: &str = "OMAMAIL_PRIVATE_SECRET_SERVICE_TEST";
     const SECRETS_NAME: &str = "org.freedesktop.secrets";
     const STARTUP_DEADLINE: Duration = Duration::from_secs(10);
+    static SCRATCH_SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
     struct ScratchDirectory(PathBuf);
     impl Drop for ScratchDirectory {
@@ -137,9 +138,9 @@ mod private_secret_service {
             return false;
         }
         let scratch = ScratchDirectory(std::env::temp_dir().join(format!(
-            "omamail-secret-service-{}-{}",
+            "omamail-secrets-{}-{}",
             std::process::id(),
-            test_name.replace("::", "-")
+            SCRATCH_SERIAL.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
         )));
         let home = private_directory(&scratch.0.join("home"));
         let config = private_directory(&scratch.0.join("config"));
@@ -183,7 +184,10 @@ mod private_secret_service {
             .read_line(&mut bus_address)
             .unwrap();
         let bus_address = bus_address.trim().to_owned();
-        assert!(!bus_address.is_empty(), "the private dbus-daemon printed no address");
+        assert!(
+            !bus_address.is_empty(),
+            "the private dbus-daemon printed no address"
+        );
         let mut keyring = OwnedDaemon(
             Command::new("gnome-keyring-daemon")
                 .args(["--foreground", "--unlock", "--components=secrets"])

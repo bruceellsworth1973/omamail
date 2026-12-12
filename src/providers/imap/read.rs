@@ -169,7 +169,11 @@ impl Mailboxes {
     pub(super) fn selectable(&self) -> impl Iterator<Item = &str> {
         self.folders
             .iter()
-            .filter(|f| !f.flags.iter().any(|flag| flag.eq_ignore_ascii_case("\\Noselect")))
+            .filter(|f| {
+                !f.flags
+                    .iter()
+                    .any(|flag| flag.eq_ignore_ascii_case("\\Noselect"))
+            })
             .map(|f| f.name.as_str())
     }
 }

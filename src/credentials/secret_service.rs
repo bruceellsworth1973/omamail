@@ -259,10 +259,10 @@ async fn close(connection: zbus::Connection) {
 }
 
 async fn default_collection_locked(service: &SecretService<'_>) -> bool {
-    if let Ok(default) = service.get_default_collection().await {
-        if default.is_locked().await.unwrap_or(false) {
-            return true;
-        }
+    if let Ok(default) = service.get_default_collection().await
+        && default.is_locked().await.unwrap_or(false)
+    {
+        return true;
     }
     false
 }

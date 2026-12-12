@@ -234,14 +234,14 @@ fn selected_number(data: &[u8], wanted: &str) -> Result<u32> {
     for row in nodes(data)? {
         if row.len() >= 3 && row[0].is("*") && row[1].is("OK") {
             let code = row[2].string()?;
-            if let Some((name, value)) = code.trim_matches(['[', ']']).split_once(' ') {
-                if name.eq_ignore_ascii_case(wanted) {
-                    return value
-                        .parse::<u32>()
-                        .ok()
-                        .filter(|n| *n > 0)
-                        .ok_or("imap_invalid_response");
-                }
+            if let Some((name, value)) = code.trim_matches(['[', ']']).split_once(' ')
+                && name.eq_ignore_ascii_case(wanted)
+            {
+                return value
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or("imap_invalid_response");
             }
         }
     }
@@ -721,36 +721,36 @@ fn fetched(data: &[u8], window: &[u32], identity: Identity) -> Result<Vec<Messag
                 id = Some(Sha256::digest(bytes).into());
             }
         }
-        if let (Some(uid), Some(date)) = (uid, date) {
-            if window.binary_search(&uid).is_ok() {
-                if matches!(
-                    identity,
-                    Identity::EmailId | Identity::GmailId | Identity::Content
-                ) && id.is_none()
-                {
-                    return Err("imap_invalid_response");
-                }
-                let candidate = if identity == Identity::Candidate {
-                    let mut hash = Sha256::new();
-                    hash.update(size.ok_or("imap_invalid_response")?.to_be_bytes());
-                    // An absent Message-ID is an empty field, never a wildcard:
-                    // the size still has to match before any body is read.
-                    hash.update(header.ok_or("imap_invalid_response")?);
-                    Some(hash.finalize().into())
-                } else {
-                    None
-                };
-                found.insert(
-                    uid,
-                    Message {
-                        uid,
-                        date,
-                        size: size.unwrap_or(0),
-                        identity: id,
-                        candidate,
-                    },
-                );
+        if let (Some(uid), Some(date)) = (uid, date)
+            && window.binary_search(&uid).is_ok()
+        {
+            if matches!(
+                identity,
+                Identity::EmailId | Identity::GmailId | Identity::Content
+            ) && id.is_none()
+            {
+                return Err("imap_invalid_response");
             }
+            let candidate = if identity == Identity::Candidate {
+                let mut hash = Sha256::new();
+                hash.update(size.ok_or("imap_invalid_response")?.to_be_bytes());
+                // An absent Message-ID is an empty field, never a wildcard:
+                // the size still has to match before any body is read.
+                hash.update(header.ok_or("imap_invalid_response")?);
+                Some(hash.finalize().into())
+            } else {
+                None
+            };
+            found.insert(
+                uid,
+                Message {
+                    uid,
+                    date,
+                    size: size.unwrap_or(0),
+                    identity: id,
+                    candidate,
+                },
+            );
         }
     }
     Ok(found.into_values().collect())

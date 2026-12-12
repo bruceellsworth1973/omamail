@@ -77,7 +77,7 @@ impl Provider {
                     "web_search=\"disabled\"",
                 ]);
                 if proposals {
-                    command.arg("-c").arg(format!("mcp_servers.omamail={{command={},args=[\"agent-mcp\",{}],env_vars=[\"XDG_STATE_HOME\"],enabled_tools=[\"propose_draft\"],required=true,tools={{propose_draft={{approval_mode=\"approve\"}}}}}}",json!(exe).to_string(),json!(id).to_string()));
+                    command.arg("-c").arg(format!("mcp_servers.omamail={{command={},args=[\"agent-mcp\",{}],env_vars=[\"XDG_STATE_HOME\"],enabled_tools=[\"propose_draft\"],required=true,tools={{propose_draft={{approval_mode=\"approve\"}}}}}}",json!(exe),json!(id)));
                 }
                 for setting in [
                     "features.goals=false",

@@ -37,9 +37,7 @@ fn reported(operation: &str, code: &'static str) -> &'static str {
     code
 }
 
-pub(super) async fn address_book(
-    session: &crate::backend::Session,
-) -> Result<Value, &'static str> {
+pub(super) async fn address_book(session: &crate::backend::Session) -> Result<Value, &'static str> {
     let mut book = AddressBook::default();
     let local = session
         .dispatch("contacts.suggest", &json!({}))

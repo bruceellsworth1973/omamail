@@ -274,7 +274,7 @@ async fn a_throttled_read_waits_as_told_within_bounds_and_a_write_only_after_a_4
     world.fake.hook(move |req| {
         (listing(req)
             && remaining
-                .fetch_update(
+                .try_update(
                     std::sync::atomic::Ordering::SeqCst,
                     std::sync::atomic::Ordering::SeqCst,
                     |n| n.checked_sub(1),
@@ -450,7 +450,7 @@ async fn confirmed_mutations_do_not_wait_for_or_fail_on_an_unused_response_body(
     for stall in [false, true] {
         world
             .fake
-            .hook(move |req| (req.method == "PATCH").then(|| Resp::UnfinishedBody(200, stall)));
+            .hook(move |req| (req.method == "PATCH").then_some(Resp::UnfinishedBody(200, stall)));
         let done = world
             .call(
                 "m365.modify",
@@ -480,7 +480,7 @@ async fn an_accepted_send_does_not_become_unknown_when_the_unused_body_stalls() 
         world.fake.hook(move |req| {
             req.path
                 .ends_with("/sendMail")
-                .then(|| Resp::UnfinishedBody(202, stall))
+                .then_some(Resp::UnfinishedBody(202, stall))
         });
         let raw = URL_SAFE_NO_PAD.encode(super::plain_mime("Confirmed send"));
         let sent = world.call("m365.send", json!({"raw":raw})).await;

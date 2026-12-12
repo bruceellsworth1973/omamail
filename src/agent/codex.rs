@@ -217,7 +217,7 @@ enable_request_compression = false # synthetic-comment-secret
             let args: Vec<_> = command.get_args().map(|v| v.to_str().unwrap()).collect();
             assert!(!args.join(" ").contains("secret"));
             let mut settings = toml_edit::DocumentMut::new();
-            for pair in args.chunks_exact(2) {
+            for pair in args.as_chunks::<2>().0 {
                 assert_eq!(pair[0], "-c");
                 let parsed = pair[1].parse::<toml_edit::DocumentMut>().unwrap();
                 if let Some(model) = parsed.get("model") {

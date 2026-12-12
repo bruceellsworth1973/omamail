@@ -139,10 +139,10 @@ pub fn validate_payload(value: &Value) -> Result<Value> {
                         return Err("agent_invalid_draft");
                     }
                 }
-                if let Some(message) = update.get("messageId") {
-                    if text(message)?.is_empty() {
-                        return Err("agent_invalid_draft");
-                    }
+                if let Some(message) = update.get("messageId")
+                    && text(message)?.is_empty()
+                {
+                    return Err("agent_invalid_draft");
                 }
                 let draft = v["draft"].as_object().ok_or("agent_invalid_draft")?;
                 if draft.len() != 6
@@ -601,10 +601,10 @@ fn new_job(context: Value, mut provider: Provider, mut model: String) -> Result<
         // A native session owns the history and compaction. Until one exists,
         // retain earlier attempts as well as the parent's own display turn.
         if resume.is_empty() {
-            if job["displayVersion"] == 2 {
-                if let Some(previous) = store.read_json(&parent, "bootstrap.json", 512 * 1024)? {
-                    bootstrap = previous.as_array().ok_or("agent_invalid_record")?.clone();
-                }
+            if job["displayVersion"] == 2
+                && let Some(previous) = store.read_json(&parent, "bootstrap.json", 512 * 1024)?
+            {
+                bootstrap = previous.as_array().ok_or("agent_invalid_record")?.clone();
             }
             // Legacy displays already contain their cumulative history.
             bootstrap.extend(display["transcript"].as_array().unwrap().iter().cloned());

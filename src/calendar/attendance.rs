@@ -79,12 +79,9 @@ async fn request(
 
 pub fn validate(params: &Value) -> Result<(), &'static str> {
     let fields = params.as_object().ok_or("invalid_params")?;
-    if fields
-        .keys()
-        .any(|key| {
-            !["accountId", "uid", "organizer", "originalStart", "response"].contains(&key.as_str())
-        })
-    {
+    if fields.keys().any(|key| {
+        !["accountId", "uid", "organizer", "originalStart", "response"].contains(&key.as_str())
+    }) {
         return Err("invalid_params");
     }
     let account = super::text(params, "accountId")?;
@@ -197,10 +194,10 @@ async fn google_inner(
     };
     same_organizer(&result, organizer)?;
     let attendee = own_attendee(&result, addresses)?;
-    if let Some(expected) = params["response"].as_str() {
-        if attendee["responseStatus"] != expected {
-            return Err("calendar_attendance_unconfirmed");
-        }
+    if let Some(expected) = params["response"].as_str()
+        && attendee["responseStatus"] != expected
+    {
+        return Err("calendar_attendance_unconfirmed");
     }
     Ok(json!({"event":result,"response":attendee["responseStatus"]}))
 }

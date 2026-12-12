@@ -592,8 +592,10 @@ pub(super) struct MemoryStore {
     pub gets: Arc<std::sync::atomic::AtomicUsize>,
     pub puts: Arc<Mutex<Vec<(String, String)>>>,
     /// Runs while a token is being written, before the write lands.
-    pub during_put: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>,
+    pub during_put: PutHook,
 }
+
+type PutHook = Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>;
 
 impl MemoryStore {
     fn name(key: &CredentialKey) -> String {

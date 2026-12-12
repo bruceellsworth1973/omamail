@@ -85,11 +85,11 @@ fn metadata_state(path: &std::path::Path) -> MetadataState {
     let metadata = fs::metadata(path).unwrap();
     #[cfg(unix)]
     {
-        return MetadataState {
+        MetadataState {
             mode: metadata.mode(),
             modified: (metadata.mtime(), metadata.mtime_nsec()),
             changed: (metadata.ctime(), metadata.ctime_nsec()),
-        };
+        }
     }
     #[cfg(windows)]
     {

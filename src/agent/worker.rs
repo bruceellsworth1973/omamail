@@ -228,19 +228,18 @@ pub async fn run(id: &str) -> Result<(), &'static str> {
             }
         }
     }
-    if let Some(lease) = &lease {
-        if outcome.cancelled || outcome.failure.is_some() {
-            if lease.interrupt(&prepared_session).await.is_err() {
-                job["stopUnconfirmed"] = true.into();
-                outcome.failure =
-                    Some("Could not confirm AI stopped. Check the conversation before retrying.");
-            }
-        }
+    if let Some(lease) = &lease
+        && (outcome.cancelled || outcome.failure.is_some())
+        && lease.interrupt(&prepared_session).await.is_err()
+    {
+        job["stopUnconfirmed"] = true.into();
+        outcome.failure =
+            Some("Could not confirm AI stopped. Check the conversation before retrying.");
     }
-    if job["stopUnconfirmed"] != true {
-        if let Some(lease) = &mut lease {
-            lease.release().await?;
-        }
+    if job["stopUnconfirmed"] != true
+        && let Some(lease) = &mut lease
+    {
+        lease.release().await?;
     }
     let store = Store::open()?;
     store.write_json(id, "display.json", &parser.display())?;

@@ -19,10 +19,10 @@ pub(super) fn turn(
                 turn["attachmentMetadata"] = attachment_metadata(context);
             }
             for key in ["draft", "message", "messages", "threadContext"] {
-                if context.get(key) != previous.get(key) {
-                    if let Some(value) = context.get(key) {
-                        turn[key] = value.clone();
-                    }
+                if context.get(key) != previous.get(key)
+                    && let Some(value) = context.get(key)
+                {
+                    turn[key] = value.clone();
                 }
             }
             if let Some(messages) = context["threadMessages"].as_array() {

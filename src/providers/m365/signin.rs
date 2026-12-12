@@ -111,12 +111,13 @@ pub(super) async fn within_lane_wait<T>(
     work: impl Future<Output = Result<T, &'static str>>,
 ) -> Result<T, &'static str> {
     #[cfg(test)]
-    let short = *SHORT_LANE_WAIT
+    let lane_wait = SHORT_LANE_WAIT
         .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+        .unwrap_or_else(PoisonError::into_inner)
+        .unwrap_or(LANE_WAIT);
     #[cfg(not(test))]
-    let short: Option<Duration> = None;
-    tokio::time::timeout(short.unwrap_or(LANE_WAIT), work)
+    let lane_wait = LANE_WAIT;
+    tokio::time::timeout(lane_wait, work)
         .await
         .map_err(|_| "m365_timeout")?
 }

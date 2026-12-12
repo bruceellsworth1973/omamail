@@ -148,7 +148,7 @@ fn fetched(data: &[u8]) -> Result<BTreeMap<u32, Fetched>> {
             continue;
         }
         let (mut uid, mut deleted, mut header) = (None, false, None);
-        for pair in row[3].list().chunks_exact(2) {
+        for pair in row[3].list().as_chunks::<2>().0 {
             if pair[0].is("UID") {
                 uid = pair[1].number();
             } else if pair[0].is("FLAGS") {
@@ -174,7 +174,7 @@ fn fetched(data: &[u8]) -> Result<BTreeMap<u32, Fetched>> {
 fn uid_next(data: &[u8]) -> Result<Option<u32>> {
     for row in read::nodes(data)? {
         if row.len() >= 4 && row[0].is("*") && row[1].is("STATUS") {
-            for pair in row[3].list().chunks_exact(2) {
+            for pair in row[3].list().as_chunks::<2>().0 {
                 if pair[0].is("UIDNEXT") {
                     return Ok(pair[1].number());
                 }

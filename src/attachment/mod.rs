@@ -163,24 +163,25 @@ pub fn openable(name: &str, data: &[u8]) -> bool {
         return false;
     }
     let sample = &data[..data.len().min(65536)];
-    if pdf_name && sample.windows(5).any(|bytes| bytes == b"<?xml") {
-        if let Some(declarations) = pdf::xml_declarations(data) {
-            let mut sample = data.to_vec();
-            for at in declarations {
-                sample[at..at + 5].fill(b' ');
-            }
-            // An exception buys no other exception: scan the whole container,
-            // including bytes beyond the ordinary 64 KiB sniffing window.
-            // PDF bytes are binary; ASCII-fold in place instead of expanding
-            // invalid UTF-8 into multiple full-size replacement strings.
-            sample.retain(|byte| *byte != 0);
-            sample.make_ascii_lowercase();
-            return !ACTIVE_TEXT_MARKERS.iter().any(|marker| {
-                sample
-                    .windows(marker.len())
-                    .any(|part| part == marker.as_bytes())
-            });
+    if pdf_name
+        && sample.windows(5).any(|bytes| bytes == b"<?xml")
+        && let Some(declarations) = pdf::xml_declarations(data)
+    {
+        let mut sample = data.to_vec();
+        for at in declarations {
+            sample[at..at + 5].fill(b' ');
         }
+        // An exception buys no other exception: scan the whole container,
+        // including bytes beyond the ordinary 64 KiB sniffing window.
+        // PDF bytes are binary; ASCII-fold in place instead of expanding
+        // invalid UTF-8 into multiple full-size replacement strings.
+        sample.retain(|byte| *byte != 0);
+        sample.make_ascii_lowercase();
+        return !ACTIVE_TEXT_MARKERS.iter().any(|marker| {
+            sample
+                .windows(marker.len())
+                .any(|part| part == marker.as_bytes())
+        });
     }
     let text = if sample.starts_with(b"\xff\xfe") || sample.starts_with(b"\xfe\xff") {
         let little = sample[0] == 255;
