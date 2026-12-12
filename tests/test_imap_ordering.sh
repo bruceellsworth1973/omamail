@@ -22,8 +22,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-command -v curl >/dev/null 2>&1 || { echo "test_imap_ordering.sh: no curl, skipped"; exit 0; }
-command -v python3 >/dev/null 2>&1 || { echo "test_imap_ordering.sh: no python3, skipped"; exit 0; }
+command -v curl >/dev/null 2>&1 || { echo "test_imap_ordering.sh: no curl" >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "test_imap_ordering.sh: no python3" >&2; exit 1; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/omamail-imap-ordering.XXXXXX")
 trap 'rm -rf "$work"; [ -z "${srv_pid:-}" ] || kill "$srv_pid" 2>/dev/null || true' EXIT INT TERM HUP

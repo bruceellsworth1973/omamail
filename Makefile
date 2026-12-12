@@ -118,6 +118,10 @@ test-backend-process:
 	node ui/tests/test_backend_queue.js target/debug/omamail
 	python3 tests/test_backend_process.py
 	python3 tests/test_agent_native_bridge.py
+	OMAMAIL_TEST_OPENCODE="$(call agent_cli,opencode)" OMAMAIL_TEST_CODEX="$(call agent_cli,codex)" \
+		OMAMAIL_TEST_CLAUDE="$(call agent_cli,claude)" python3 tests/test_agent_cli_protocols.py
+
+agent_cli = $(shell { command -v mise >/dev/null 2>&1 && mise which $(1) 2>/dev/null; } || command -v $(1) 2>/dev/null)
 
 .PHONY: test-rust backend
 test-rust:
@@ -209,7 +213,6 @@ test-shell-portable:
 	python3 tests/test_contacts.py
 	python3 tests/test_qml_names.py
 	python3 tests/test_qml_text_format.py
-	python3 tests/test_clipboard.py
 	bash tests/test_source.sh
 	bash tests/test_source_hash_tools.sh
 	bash tests/test_service_source.sh
@@ -261,6 +264,7 @@ test-agent-published:
 	python3 tests/test_agent_published_qml.py --binary "$(PUBLISHED_BACKEND)" --runner "$(QMLTESTRUNNER)"
 
 test-qml:
+	@test "$$(uname -s)" = Linux || { echo "test-qml runs the Linux plugin's QML suite" >&2; exit 1; }
 	@test -n "$(QMLTESTRUNNER)" || { \
 		echo "qmltestrunner not found: install Qt 6 QML test tooling" >&2; \
 		echo "  Arch:   qt6-declarative" >&2; \
@@ -271,6 +275,7 @@ test-qml:
 	python3 tests/test_outlook_http.py "$(QMLTESTRUNNER)"
 	python3 tests/test_sidebar_text.py "$(QMLTESTRUNNER)"
 	python3 tests/test_tooltip_text.py "$(QMLTESTRUNNER)"
+	QMLTESTRUNNER="$(QMLTESTRUNNER)" python3 tests/test_clipboard.py
 	QMLTESTRUNNER="$(QMLTESTRUNNER)" cargo test --locked --lib message::html::tests::native_output_cannot_trigger_qt_resource_requests -- --ignored
 
 test-app-qml:

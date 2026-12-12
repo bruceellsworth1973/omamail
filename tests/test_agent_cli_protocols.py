@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Opt-in real CLI protocol test, with isolated HOME and loopback model fixtures.
+"""Real CLI protocol test, with isolated HOME and loopback model fixtures.
 
-OMAMAIL_TEST_OPENCODE / OMAMAIL_TEST_CODEX name real executables to exercise.
+OMAMAIL_TEST_OPENCODE / OMAMAIL_TEST_CODEX / OMAMAIL_TEST_CLAUDE name the real
+executables to exercise; a test whose executable is not named fails.
 No provider account, real model, mailbox, credential or existing session is used.
 """
 import json
@@ -111,6 +112,14 @@ class LocalModel(BaseHTTPRequestHandler):
                 {'type':'response.completed','response':response},
             ]:
                 self.wfile.write(('event: '+event['type']+'\ndata: '+json.dumps(event)+'\n\n').encode())
+
+
+def native_cli(provider):
+    variable = 'OMAMAIL_TEST_' + provider.upper()
+    executable = os.environ.get(variable, '')
+    if not executable or not Path(executable).is_file():
+        raise AssertionError(f'{variable} must name the {provider} executable, got {executable!r}')
+    return executable
 
 
 class NativeCliProtocol(unittest.TestCase):
@@ -390,35 +399,28 @@ args = [{json.dumps(str(forbidden))}]
                     broker.wait(timeout=10)
                     broker.stderr.close()
 
-    @unittest.skipUnless(os.environ.get('OMAMAIL_TEST_OPENCODE'), 'set OMAMAIL_TEST_OPENCODE for isolated V2 CLI fixture')
     def test_opencode(self):
-        self.exercise('opencode',os.environ['OMAMAIL_TEST_OPENCODE'])
+        self.exercise('opencode',native_cli('opencode'))
 
-    @unittest.skipUnless(os.environ.get('OMAMAIL_TEST_OPENCODE'), 'set OMAMAIL_TEST_OPENCODE for isolated V2 CLI fixture')
     def test_opencode_proposal(self):
-        self.exercise('opencode',os.environ['OMAMAIL_TEST_OPENCODE'],proposals=True)
+        self.exercise('opencode',native_cli('opencode'),proposals=True)
 
-    @unittest.skipUnless(os.environ.get('OMAMAIL_TEST_OPENCODE'), 'set OMAMAIL_TEST_OPENCODE for isolated V2 CLI fixture')
     def test_opencode_durable_completion_without_step_finish(self):
-        self.exercise('opencode',os.environ['OMAMAIL_TEST_OPENCODE'],omit_finish=True)
+        self.exercise('opencode',native_cli('opencode'),omit_finish=True)
 
-    @unittest.skipUnless(os.environ.get('OMAMAIL_TEST_CODEX'), 'set OMAMAIL_TEST_CODEX for isolated Codex CLI fixture')
     def test_codex(self):
-        self.exercise('codex',os.environ['OMAMAIL_TEST_CODEX'])
+        self.exercise('codex',native_cli('codex'))
 
-    @unittest.skipUnless(os.environ.get('OMAMAIL_TEST_CODEX'), 'set OMAMAIL_TEST_CODEX for isolated CLI fixture')
     def test_codex_proposal(self):
-        self.exercise('codex',os.environ['OMAMAIL_TEST_CODEX'],proposals=True)
+        self.exercise('codex',native_cli('codex'),proposals=True)
 
-    @unittest.skipUnless(os.environ.get('OMAMAIL_TEST_CODEX'), 'set OMAMAIL_TEST_CODEX for isolated CLI fixture')
     def test_codex_code_mode_models(self):
         for model in ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-luna']:
             with self.subTest(model=model):
-                self.exercise('codex',os.environ['OMAMAIL_TEST_CODEX'],proposals=True,code_mode_model=model)
+                self.exercise('codex',native_cli('codex'),proposals=True,code_mode_model=model)
 
-    @unittest.skipUnless(os.environ.get('OMAMAIL_TEST_CLAUDE'), 'set OMAMAIL_TEST_CLAUDE for isolated CLI fixture')
     def test_claude_proposal(self):
-        self.exercise('claude',os.environ['OMAMAIL_TEST_CLAUDE'],proposals=True)
+        self.exercise('claude',native_cli('claude'),proposals=True)
 
 
 if __name__ == '__main__':

@@ -528,11 +528,6 @@ Item {
         "after delivery: " + listed().join(" | "))
     }
 
-    // A send refused after the undo window is reported by an `outbox.changed`
-    // notification. On Qt 6.12 its entries cross the signal as a sequence that
-    // SendQueue reads as no entries, so the refusal is not seen at all until
-    // #354 (Plain.plain); the draft then stays out of the list until the next
-    // reload. Where the refusal is seen, the draft is back.
     function test_a_send_refused_after_the_window_puts_its_draft_back() {
       var account = seed([[draft("1:Drafts", "To Ada", "hello", 60), draft("2:Drafts", "Other draft", "other", 30)]])[0]
       app.openOrEdit("1:Drafts")
@@ -541,9 +536,8 @@ Item {
       var params = enqueued[0]
       mailService.backend.receive(JSON.stringify({ jsonrpc: "2.0", method: "outbox.changed", params: {
         accountId: account.accountId, revision: ++outboxRevision, entries: [outboxEntry(params, "failed")] } }))
-      wait(200)
-      if (sendQueueOf(account).deliveryStates[params.sendId] !== "failed")
-        skip("this Qt hands the notification's entries over as a sequence; needs #354")
+      tryVerify(function() { return sendQueueOf(account).deliveryStates[params.sendId] === "failed" }, 3000,
+        "the refusal reaches the send queue")
       tryVerify(function() { return listed().join(" | ") === "Other draft / other | To Ada / hello" }, 3000)
     }
 

@@ -67,11 +67,170 @@ fn credentials_preserve_linux_scope_and_native_key_is_unambiguous() {
     assert_ne!(key.native_id().unwrap(), other.native_id().unwrap());
 }
 
-/// Explicit native runner gate. Never silently succeeds when the store is locked,
-/// absent, or unavailable. Unique synthetic entries are removed by Drop even on panic.
+#[cfg(target_os = "linux")]
+mod private_secret_service {
+    use std::{
+        fs::DirBuilder,
+        io::{BufRead, BufReader, Write},
+        os::unix::fs::DirBuilderExt,
+        path::{Path, PathBuf},
+        process::{Child, Command, Stdio},
+        time::Duration,
+    };
+
+    const CHILD_TEST_VARIABLE: &str = "OMAMAIL_PRIVATE_SECRET_SERVICE_TEST";
+    const SECRETS_NAME: &str = "org.freedesktop.secrets";
+    const STARTUP_DEADLINE: Duration = Duration::from_secs(10);
+
+    struct ScratchDirectory(PathBuf);
+    impl Drop for ScratchDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct OwnedDaemon(Child);
+    impl Drop for OwnedDaemon {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn private_directory(path: &Path) -> String {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
+            .unwrap();
+        path.to_str().unwrap().to_owned()
+    }
+
+    fn wait_for_secret_service(bus_address: &str) {
+        let bus_address = bus_address.to_owned();
+        let (owner_sender, owner_receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let connection = zbus::blocking::connection::Builder::address(bus_address.as_str())
+                .unwrap()
+                .build()
+                .unwrap();
+            let bus = zbus::blocking::fdo::DBusProxy::new(&connection).unwrap();
+            let mut owner_changes = bus
+                .receive_name_owner_changed_with_args(&[(0, SECRETS_NAME)])
+                .unwrap();
+            if !bus
+                .name_has_owner(SECRETS_NAME.try_into().unwrap())
+                .unwrap()
+            {
+                owner_changes.next().unwrap();
+            }
+            let _ = owner_sender.send(());
+        });
+        owner_receiver
+            .recv_timeout(STARTUP_DEADLINE)
+            .expect("the private gnome-keyring-daemon never owned org.freedesktop.secrets");
+    }
+
+    pub(super) fn ran_test_in_private_service() -> bool {
+        let test_name = std::thread::current().name().unwrap().to_owned();
+        if std::env::var(CHILD_TEST_VARIABLE).as_deref() == Ok(test_name.as_str()) {
+            return false;
+        }
+        let scratch = ScratchDirectory(std::env::temp_dir().join(format!(
+            "omamail-secret-service-{}-{}",
+            std::process::id(),
+            test_name.replace("::", "-")
+        )));
+        let home = private_directory(&scratch.0.join("home"));
+        let config = private_directory(&scratch.0.join("config"));
+        let cache = private_directory(&scratch.0.join("cache"));
+        let data = private_directory(&scratch.0.join("data"));
+        let runtime = private_directory(&scratch.0.join("runtime"));
+        let control = private_directory(&scratch.0.join("control"));
+        let bus_configuration = scratch.0.join("bus.conf");
+        std::fs::write(
+            &bus_configuration,
+            format!(
+                "<busconfig><type>session</type><listen>unix:dir={runtime}</listen>\
+                 <auth>EXTERNAL</auth><policy context=\"default\">\
+                 <allow send_destination=\"*\" eavesdrop=\"true\"/>\
+                 <allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>"
+            ),
+        )
+        .unwrap();
+        let search_path = std::env::var("PATH").unwrap();
+        let environment = [
+            ("PATH", search_path.as_str()),
+            ("HOME", home.as_str()),
+            ("XDG_CONFIG_HOME", config.as_str()),
+            ("XDG_CACHE_HOME", cache.as_str()),
+            ("XDG_DATA_HOME", data.as_str()),
+            ("XDG_RUNTIME_DIR", runtime.as_str()),
+        ];
+        let mut bus = OwnedDaemon(
+            Command::new("dbus-daemon")
+                .arg("--nofork")
+                .arg("--print-address=1")
+                .arg(format!("--config-file={}", bus_configuration.display()))
+                .env_clear()
+                .envs(environment)
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("the private Secret Service needs dbus-daemon"),
+        );
+        let mut bus_address = String::new();
+        BufReader::new(bus.0.stdout.take().unwrap())
+            .read_line(&mut bus_address)
+            .unwrap();
+        let bus_address = bus_address.trim().to_owned();
+        assert!(!bus_address.is_empty(), "the private dbus-daemon printed no address");
+        let mut keyring = OwnedDaemon(
+            Command::new("gnome-keyring-daemon")
+                .args(["--foreground", "--unlock", "--components=secrets"])
+                .arg(format!("--control-directory={control}"))
+                .env_clear()
+                .envs(environment)
+                .env("DBUS_SESSION_BUS_ADDRESS", &bus_address)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .expect("the private Secret Service needs gnome-keyring-daemon"),
+        );
+        keyring
+            .0
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"synthetic-private-keyring-password")
+            .unwrap();
+        wait_for_secret_service(&bus_address);
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test_name, "--test-threads=1", "--nocapture"])
+            .env_clear()
+            .envs(environment)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus_address)
+            .env(CHILD_TEST_VARIABLE, &test_name)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        drop(keyring);
+        drop(bus);
+        true
+    }
+}
+
 #[test]
-#[ignore = "requires an unlocked native credential store; run explicitly on each native runner"]
+#[cfg(any(target_os = "linux", feature = "native-store-contract"))]
 fn credentials_native_contract() {
+    #[cfg(target_os = "linux")]
+    if private_secret_service::ran_test_in_private_service() {
+        return;
+    }
     let id = format!(
         "omamail-native-{}-{}@example.invalid",
         std::process::id(),
@@ -234,8 +393,10 @@ fn credentials_reject_oversize_secrets_without_native_access() {
 
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "requires an unlocked Linux Secret Service; run explicitly on its native runner"]
 fn credentials_native_linux_retains_legacy_attribute_scopes() {
+    if private_secret_service::ran_test_in_private_service() {
+        return;
+    }
     use ::secret_service::{EncryptionType, blocking::SecretService};
     use std::collections::HashMap;
     let account = format!(

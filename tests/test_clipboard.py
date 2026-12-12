@@ -15,8 +15,7 @@ if not runner:
     runner = shutil.which("qmltestrunner")
 clipboard = shutil.which("wl-copy")
 if not runner or not clipboard:
-    print("Clipboard transport regression SKIP: requires QML test tooling and wl-copy")
-    raise SystemExit(0)
+    raise SystemExit("Clipboard transport regression FAILED: requires QML test tooling and wl-copy")
 
 with tempfile.TemporaryDirectory(prefix="omamail-clipboard-") as directory:
     env = dict(os.environ, XDG_RUNTIME_DIR=directory,
