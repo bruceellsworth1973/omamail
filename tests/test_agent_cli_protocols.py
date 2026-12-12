@@ -270,7 +270,8 @@ args = [{json.dumps(str(forbidden))}]
                 initial = wait(first)
                 self.assertFalse(forbidden.exists(), 'Unrelated configured MCP/plugin must never start')
                 if provider == 'claude':
-                    self.assertTrue(all([tool['name'] for tool in request.get('tools',[])] == ['mcp__omamail__propose_draft'] for request in server.requests))
+                    catalogs = [[tool['name'] for tool in request.get('tools',[])] for request in server.requests]
+                    self.assertTrue(all(names == ['mcp__omamail__propose_draft'] for names in catalogs), catalogs)
                 if provider == 'codex':
                     self.assertNotIn('synthetic-header-secret',(root/'synthetic-cli-argv.json').read_text())
                     self.assertTrue(any(any(key.lower()=='x-synthetic-auth' and value=='synthetic-header-secret' for key,value in headers.items()) for headers in server.headers))

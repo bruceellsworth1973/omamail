@@ -54,6 +54,7 @@ impl Provider {
         match self {
             Self::Claude => {
                 command.args(["--tools", "", "--strict-mcp-config"]);
+                command.env("ENABLE_TOOL_SEARCH", "false");
                 let servers = if proposals {
                     command.args(["--allowedTools", "mcp__omamail__propose_draft"]);
                     json!({"omamail":{"type":"stdio","command":exe,"args":["agent-mcp",id]}})
