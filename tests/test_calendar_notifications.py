@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Exercise real libnotify actions on a private D-Bus, never the desktop bus."""
-import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -73,9 +71,6 @@ def peer():
 
 
 class CalendarNotifications(unittest.TestCase):
-    @unittest.skipUnless(shutil.which('dbus-run-session') and shutil.which('notify-send')
-                         and importlib.util.find_spec('dbus') and importlib.util.find_spec('gi'),
-                         'requires notify-send, private D-Bus and Python GLib bindings')
     def test_real_notify_send_routes_snooze_and_escapes_sender_markup(self):
         result = subprocess.run(['dbus-run-session', '--', sys.executable, __file__, '--peer'],
                                 capture_output=True, text=True, timeout=15)

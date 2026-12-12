@@ -92,7 +92,6 @@ pub(super) fn delete(key: &CredentialKey) -> Result<(), Error> {
 mod tests {
     use super::*;
     #[test]
-    #[ignore = "requires native Windows Credential Manager; mandatory in the native credential gate"]
     fn credentials_native_windows_anonymous_logon_is_not_missing() {
         use windows_sys::Win32::{
             Security::{ImpersonateAnonymousToken, RevertToSelf},

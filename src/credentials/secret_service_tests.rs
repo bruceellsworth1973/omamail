@@ -311,7 +311,6 @@ fn key() -> CredentialKey {
 }
 
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_never_completing_prompt_releases_worker_and_connection() {
     let fixture = Fixture::new(false, false);
     let connect = fixture.client();
@@ -365,7 +364,6 @@ fn credentials_native_linux_never_completing_prompt_releases_worker_and_connecti
 }
 
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_denial_and_unavailability_are_not_missing() {
     let denied = Fixture::new(true, false);
     assert!(matches!(
@@ -395,7 +393,6 @@ fn credentials_native_linux_denial_and_unavailability_are_not_missing() {
 /// gnome-keyring's own handshake, which aborts the daemon holding every
 /// credential on the machine. Against the unfixed code this counts three.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_reuses_one_session_across_operations() {
     let fixture = Fixture::new(false, true);
     let shared = Shared::new().unwrap();
@@ -424,7 +421,6 @@ fn credentials_native_linux_reuses_one_session_across_operations() {
 /// operation has to survive it rather than report a failure the caller cannot
 /// act on. Without the retry the first read after a daemon restart just fails.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_reconnects_after_a_transport_failure() {
     let fixture = Fixture::with_failures(false, true, 1);
     let shared = Shared::new().unwrap();
@@ -453,7 +449,6 @@ fn credentials_native_linux_reconnects_after_a_transport_failure() {
 /// session nor spend the retry, or every absent credential would cost a
 /// reconnection and a second search.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_keeps_the_session_when_an_item_is_missing() {
     let fixture = Fixture::new(false, true);
     let shared = Shared::new().unwrap();
@@ -485,7 +480,6 @@ fn credentials_native_linux_keeps_the_session_when_an_item_is_missing() {
 /// counts the calls that reached it, so this asserts the forbidden effect did
 /// not happen rather than only that an error came back.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_a_failed_write_reaches_the_daemon_once() {
     let fixture = Fixture::new(false, true);
     let shared = Shared::new().unwrap();
@@ -511,7 +505,6 @@ fn credentials_native_linux_a_failed_write_reaches_the_daemon_once() {
 /// for it would renegotiate a session on every read in exactly the state where
 /// the daemon is least able to survive one.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_a_refused_unlock_keeps_the_session() {
     let fixture = Fixture::with_refused_unlock();
     let shared = Shared::new().unwrap();
@@ -541,7 +534,6 @@ fn credentials_native_linux_a_refused_unlock_keeps_the_session() {
 /// Service collections unlock without a prompt, so the item must be returned
 /// from the same search instead of being discarded as unavailable.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_silently_unlocks_a_locked_item() {
     let fixture = Fixture::with_locked_item();
     let attrs: HashMap<_, _> = key().attributes().unwrap().into_iter().collect();
@@ -566,7 +558,6 @@ fn credentials_native_linux_silently_unlocks_a_locked_item() {
 /// handed back a token. The daemon counts the calls, so this asserts the
 /// unlock reached it and the write then reached CreateItem.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_a_locked_collection_is_unlocked_before_a_write() {
     let fixture = Fixture::with_locked_collection();
     let shared = Shared::new().unwrap();
@@ -597,7 +588,6 @@ fn credentials_native_linux_a_locked_collection_is_unlocked_before_a_write() {
 /// mistaking the locked entries for a missing secret or prompting on an
 /// unattended startup.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_a_locked_collection_returns_unavailable_for_get() {
     let fixture = Fixture::with_locked_collection();
     let shared = Shared::new().unwrap();
@@ -622,7 +612,6 @@ fn credentials_native_linux_a_locked_collection_returns_unavailable_for_get() {
 /// An unlocked item in the target collection must be read even if an unrelated
 /// collection on the Secret Service daemon is locked.
 #[test]
-#[ignore = "requires native dbus-daemon; mandatory in the Linux credential gate"]
 fn credentials_native_linux_unlocked_target_reads_with_unrelated_locked_collection() {
     let fixture = Fixture::with_unrelated_locked_collection();
     let attrs: HashMap<_, _> = key().attributes().unwrap().into_iter().collect();

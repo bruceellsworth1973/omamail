@@ -762,7 +762,6 @@ else:
         # The flag is one message and one ask: no selection, no draft.
         self.assertEqual(self.call('new', value={'messageId':'', 'messages':[{'messageId':'1','message':'m'}], 'prompt':'p', 'events':True}, ok=False), 'agent_invalid_events')
 
-    @unittest.skipUnless(sys.platform == 'linux', 'historical Python worker was Linux-only')
     def test_legacy_python_worker_is_adopted_and_cancelled(self):
         self.agent('time.sleep(30)')
         payload = dict(accountId='imap:ada@example.test', account='ada@example.test',

@@ -42,7 +42,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires native macOS Keychain; mandatory in the native credential gate"]
     fn credentials_native_macos_entitlement_denial_is_not_missing() {
         use security_framework::passwords::{PasswordOptions, generic_password};
         let mut options = PasswordOptions::new_generic_password(SERVICE, "synthetic-denied-query");

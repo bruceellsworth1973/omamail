@@ -54,6 +54,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20.20.2"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus libnotify-bin python3-dbus python3-gi
       - run: make test-js test-shell-portable
       - run: python3 tests/test_backend_release.py
       - run: python3 app/tests/test_release_workflow.py
@@ -143,7 +144,7 @@ jobs:
       - name: Install pinned CMake and Ninja
         run: python3 -m pip install "cmake==3.31.6" "ninja==1.11.1.4"
       - name: Exercise the native Keychain credential contract
-        run: cargo test --locked --lib --no-default-features --features standalone credentials_native -- --ignored --test-threads=1
+        run: cargo test --locked --lib --no-default-features --features standalone,native-store-contract credentials_native -- --test-threads=1
       - name: Test the standalone backend
         run: cargo test --locked --no-default-features --features standalone,integration-test-credentials
       - name: Build the standalone backend with the shipped Google client
@@ -220,17 +221,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-x11 gnome-keyring libdbus-1-3 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 patchelf
       - name: Exercise the native Secret Service credential contract
-        run: |
-          set -euo pipefail
-          dbus-run-session -- bash -euo pipefail -c '
-            fixture=$(mktemp -d)
-            trap '\''rm -rf "$fixture"'\'' EXIT
-            export XDG_DATA_HOME="$fixture/data"
-            export XDG_RUNTIME_DIR="$fixture/runtime"
-            mkdir -m 700 -p "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR" "$fixture/control"
-            printf "%s" "synthetic-native-release-password" | gnome-keyring-daemon --unlock --components=secrets --control-directory="$fixture/control"
-            cargo test --locked --lib --no-default-features --features standalone credentials_native -- --ignored --test-threads=1
-          '
+        run: cargo test --locked --lib --no-default-features --features standalone credentials_native -- --test-threads=1
       - name: Test the standalone backend
         run: cargo test --locked --no-default-features --features standalone,integration-test-credentials
       - name: Build the standalone backend with the shipped Google client
@@ -306,7 +297,7 @@ jobs:
       - name: Exercise the native Credential Manager contract
         shell: pwsh
         run: |
-          cargo test --locked --lib --no-default-features --features standalone credentials_native -- --ignored --test-threads=1
+          cargo test --locked --lib --no-default-features --features standalone,native-store-contract credentials_native -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { throw "native credential contract failed" }
       - name: Test the standalone backend
         shell: pwsh

@@ -24,7 +24,9 @@ private slots:
     void rejectsCredentialAndUnknownFields();
     void acceptsTheSettingsServiceSends();
     void fileStoreReadsWritesAndWatches();
+#ifdef Q_OS_WIN
     void fileStoreWriteOutlastsABriefShareLock();
+#endif
     void watchReportsExternalCreation();
     void watchReportsDirectoryMutation();
     void watchSettlesAfterDirectoryMutation();
@@ -145,9 +147,9 @@ void SettingsTest::fileStoreReadsWritesAndWatches()
 // A file just written is briefly held by the virus scanner or the indexer on
 // Windows, and replacing it in that moment failed with a sharing violation:
 // a settings save that "sometimes" did nothing. The write waits it out.
+#ifdef Q_OS_WIN
 void SettingsTest::fileStoreWriteOutlastsABriefShareLock()
 {
-#ifdef Q_OS_WIN
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("held.txt"));
     FileStore store;
@@ -165,10 +167,8 @@ void SettingsTest::fileStoreWriteOutlastsABriefShareLock()
     delete release;
     QVERIFY2(written.value(QStringLiteral("ok")).toBool(), qPrintable(written.value(QStringLiteral("error")).toString()));
     QCOMPARE(store.read(path).value(QStringLiteral("text")).toString(), QStringLiteral("two"));
-#else
-    QSKIP("share locks are a Windows matter");
-#endif
 }
+#endif
 
 void SettingsTest::environmentUsesFixedAllowlist()
 {

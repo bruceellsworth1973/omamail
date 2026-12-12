@@ -9,6 +9,7 @@ default = ["agent"]
 agent = []
 standalone = ["agent"]
 integration-test-credentials = []
+native-store-contract = []
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

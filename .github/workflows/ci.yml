@@ -110,7 +110,7 @@ jobs:
           set -euo pipefail
           python3 -m pip install "cmake==3.31.6" "ninja==1.11.1.4"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libdbus-1-3 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 patchelf
+          sudo apt-get install -y --no-install-recommends dbus gnome-keyring libdbus-1-3 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 patchelf
       - name: Build and test the standalone host
         env:
           QT_QPA_PLATFORM: offscreen
@@ -221,6 +221,7 @@ jobs:
           node-version: "20"
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       # Version-sensitive QML/libcurl checks remain on the Omarchy host.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus gnome-keyring libnotify-bin python3-dbus python3-gi
       - run: make test-rust test-js test-shell-portable
       - run: python3 tests/test_backend_release.py
       - run: python3 app/tests/test_release_workflow.py

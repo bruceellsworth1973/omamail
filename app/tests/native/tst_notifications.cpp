@@ -83,10 +83,14 @@ private slots:
     void stalePlatformActivationNamespaceIsInvalidated();
     void invalidRoutesNeverReachThePlatform();
     void failedReplacementKeepsThePreviousDurableRoute();
+#ifdef Q_OS_UNIX
     void unsafeRouteFileIsRefused();
     void asynchronousFailureRemovesAReplacedRouteSymlink();
     void publicRouteFileIsNotLoaded();
+#endif
+#ifdef Q_OS_MACOS
     void nativePlatformIsSafeOutsideAnApplicationBundle();
+#endif
 };
 
 void NotificationTest::plainTextAndOpaqueIdentifiers()
@@ -493,9 +497,9 @@ void NotificationTest::failedReplacementKeepsThePreviousDurableRoute()
     QCOMPARE(activated[0][1].toString(), QStringLiteral("message-old"));
 }
 
+#ifdef Q_OS_UNIX
 void NotificationTest::unsafeRouteFileIsRefused()
 {
-#ifdef Q_OS_UNIX
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString outside = directory.filePath(QStringLiteral("outside"));
@@ -515,14 +519,12 @@ void NotificationTest::unsafeRouteFileIsRefused()
     QVERIFY(fake->shown.isEmpty());
     QVERIFY(outsideFile.open(QIODevice::ReadOnly));
     QCOMPARE(outsideFile.readAll(), QByteArray("unchanged"));
-#else
-    QSKIP("Windows route contents are protected with DPAPI");
-#endif
 }
+#endif
 
+#ifdef Q_OS_UNIX
 void NotificationTest::asynchronousFailureRemovesAReplacedRouteSymlink()
 {
-#ifdef Q_OS_UNIX
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString route = directory.filePath(QStringLiteral("routes.json"));
@@ -543,14 +545,12 @@ void NotificationTest::asynchronousFailureRemovesAReplacedRouteSymlink()
     QVERIFY(!QFileInfo::exists(route));
     QVERIFY(outsideFile.open(QIODevice::ReadOnly));
     QCOMPARE(outsideFile.readAll(), QByteArray("unchanged"));
-#else
-    QSKIP("Windows route contents are protected with DPAPI");
-#endif
 }
+#endif
 
+#ifdef Q_OS_UNIX
 void NotificationTest::publicRouteFileIsNotLoaded()
 {
-#ifdef Q_OS_UNIX
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("routes.json"));
@@ -571,23 +571,19 @@ void NotificationTest::publicRouteFileIsNotLoaded()
     QTest::qWait(10);
     QCOMPARE(activated.size(), 0);
     QVERIFY(service.error().contains(QStringLiteral("not private")));
-#else
-    QSKIP("Windows route contents are protected with DPAPI");
-#endif
 }
+#endif
 
+#ifdef Q_OS_MACOS
 void NotificationTest::nativePlatformIsSafeOutsideAnApplicationBundle()
 {
-#ifdef Q_OS_MACOS
     NotificationService service;
     QVERIFY(!service.available());
     QVERIFY(!service.show(QStringLiteral("id"), QStringLiteral("title"),
                           QStringLiteral("body"), {}, {}));
     QVERIFY(service.error().contains(QStringLiteral("unavailable")));
-#else
-    QSKIP("The native runner exercises this platform adapter separately");
-#endif
 }
+#endif
 
 QTEST_MAIN(NotificationTest)
 #include "tst_notifications.moc"
