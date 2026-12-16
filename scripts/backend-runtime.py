@@ -298,7 +298,7 @@ def install(required, architecture):
 
 def install_local(required):
     """Install an explicitly built checkout binary, without release downloads."""
-    source = ROOT / "target/release/omamail"
+    source = Path.home() / ".cache/cargo-build/omamail/release/omamail"
     safe_path(source)
     require(source.is_file(), "Build the local backend first with make backend.")
     with source.open("rb") as compiled:

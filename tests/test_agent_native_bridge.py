@@ -18,7 +18,7 @@ import unittest
 import test_agent_bridge as legacy
 import agent_broker_fixture
 
-BINARY = Path(os.environ.get('OMAMAIL_TEST_BIN') or Path(__file__).resolve().parents[1] / 'target/debug/omamail').resolve()
+BINARY = Path(os.environ.get('OMAMAIL_TEST_BIN') or Path.home() / '.cache/cargo-build/omamail/debug/omamail').resolve()
 
 
 class NativeBridge(legacy.Bridge):

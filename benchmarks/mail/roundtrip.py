@@ -132,7 +132,7 @@ def main():
     cases=corpus()
     if args.cases:cases=[c for c in cases if c['name'] in args.cases]
     subprocess.run(['cargo','build','--locked','--release','--bin','omamail'],cwd=ROOT,check=True)
-    binary=ROOT/'target/release/omamail'
+    binary=Path.home()/'.cache/cargo-build/omamail/release/omamail'
     version=tomllib.loads((ROOT/'Cargo.toml').read_text())['package']['version']
     env={k:v for k,v in os.environ.items() if not k.startswith(('QML','QS_'))}
     env.pop('WAYLAND_DISPLAY',None)

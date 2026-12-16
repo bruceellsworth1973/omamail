@@ -90,7 +90,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(os.readlink(self.home / ".local/bin/omamail"), str(self.binary))
 
     def test_install_local_checks_version_and_preserves_old_runtime_on_failure(self):
-        source = self.root / "target/release/omamail"
+        source = self.home / ".cache/cargo-build/omamail/release/omamail"
         source.parent.mkdir(parents=True)
         source.write_text("#!/bin/sh\nprintf 'omamail 0.8.2\\n'\n")
         source.chmod(0o700)
@@ -116,10 +116,11 @@ class RuntimeTests(unittest.TestCase):
 root = pathlib.Path.cwd()
 args = sys.argv[1:]
 assert args[:3] == ['build', '--locked', '--release']
-assert args[args.index('--target-dir') + 1] == str(root / 'target')
+cache = pathlib.Path(os.environ['HOME']) / '.cache/cargo-build/omamail'
+assert args[args.index('--target-dir') + 1] == str(cache)
 assert args[args.index('--bin') + 1] == 'omamail'
 if os.environ.get('BUILD_FAIL'): sys.exit(1)
-binary = root / 'target/release/omamail'
+binary = cache / 'release/omamail'
 binary.parent.mkdir(parents=True, exist_ok=True)
 binary.write_text("#!/bin/sh\\nprintf 'omamail 0.8.2\\\\n'\\n")
 binary.chmod(0o700)
@@ -137,11 +138,11 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         link.write_text(f'''#!/bin/sh
 set -eu
 test "$({self.binary} --version)" = 'omamail 0.8.2'
-cmp target/release/omamail {self.binary}
+cmp "$HOME/.cache/cargo-build/omamail/release/omamail" {self.binary}
 touch linked
 ''')
         env = dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
-                   CARGO_TARGET_DIR=str(self.root / "other-target"),
+                   CARGO_TARGET_DIR=str(self.root / "other-target"), HOME=str(self.home),
                    XDG_DATA_HOME=str(self.data.parent))
         result = subprocess.run(["make", "install"], cwd=self.root, env=env, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -158,7 +159,7 @@ touch linked
     def local_checkout(self):
         (self.root / ".git").mkdir()
         (self.root / "Cargo.toml").write_text('[package]\nversion = "0.9.0"\n')
-        source = self.root / "target/release/omamail"
+        source = self.home / ".cache/cargo-build/omamail/release/omamail"
         source.parent.mkdir(parents=True)
         source.write_text("#!/bin/sh\nprintf 'omamail 0.9.0\\n'\n")
         source.chmod(0o700)

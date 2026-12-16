@@ -173,7 +173,7 @@ def main():
     if not 3<=args.samples<=1000:p.error('samples must be 3..1000')
     cases=[c for c in corpus() if not args.cases or c['name'] in args.cases]
     if args.binary is None:subprocess.run(['cargo','build','--locked','--release','--bin','omamail'],cwd=ROOT,check=True)
-    binary=(args.binary or ROOT/'target/release/omamail').resolve()
+    binary=(args.binary or Path.home()/'.cache/cargo-build/omamail/release/omamail').resolve()
     version=tomllib.loads((ROOT/'Cargo.toml').read_text())['package']['version']
     env={k:v for k,v in os.environ.items() if not k.startswith(('QML','QS_'))}
     env.pop('WAYLAND_DISPLAY',None)
