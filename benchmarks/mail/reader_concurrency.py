@@ -137,7 +137,7 @@ def render(report):
         'Date.now has 1 ms resolution, limiting sub-millisecond comparisons; a reported 0 ms means below that resolution, not zero latency. The small number of rounds characterizes this run, not a confidence interval or a guarantee under another workload. Throughput flattening and increased callback latency can expose a shared processing/serialization bottleneck; these numbers alone do not identify a particular mutex or prove mail-network concurrency.', '',
         f"CPU: {report['cpu']}; load before/after: {report['loadBefore']} / {report['loadAfter']}. Versions: {report['versions']}.", '',
         'The executable and QML modules are copied and hashed before running. Source hashes describe the checkout snapshot, not attestation that an externally supplied binary was built from it. Raw round durations, every callback latency, peak concurrency and parity counts are in the adjacent JSON.', '',
-        'Reproduce: `python3 benchmarks/mail/reader_concurrency.py --binary target/release/omamail`. Smoke: add `--rounds 3 --cases small_plain newsletter_html --output /tmp/reader-concurrency-smoke.json`.']
+        'Reproduce: `python3 benchmarks/mail/reader_concurrency.py --binary ~/.cache/cargo-build/omamail/release/omamail`. Smoke: add `--rounds 3 --cases small_plain newsletter_html --output /tmp/reader-concurrency-smoke.json`.']
     return '\n'.join(lines)+'\n'
 
 def main():

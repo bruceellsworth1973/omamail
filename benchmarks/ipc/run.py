@@ -65,8 +65,8 @@ fn main(){
 '''.replace('CONSTANTS',constants).replace('WRITER',writer).replace('VERSION',version)
         (temp/'src/main.rs').write_text(main_rs)
         shutil.copyfile(ROOT/'Cargo.lock',temp/'Cargo.lock')
-        subprocess.run(['cargo','build','--offline','--release','--manifest-path',str(temp/'Cargo.toml'),'--target-dir',str(ROOT/'target/ipc-bench')],check=True)
-        binary=ROOT/'target/ipc-bench/release/omamail-ipc-bench'
+        subprocess.run(['cargo','build','--offline','--release','--manifest-path',str(temp/'Cargo.toml'),'--target-dir',str(Path.home()/'.cache/cargo-build/omamail/ipc-bench')],check=True)
+        binary=Path.home()/'.cache/cargo-build/omamail/ipc-bench/release/omamail-ipc-bench'
         shutil.copytree(ROOT/'ui/backend',temp/'backend')
         shutil.copytree(ROOT/'ui/message',temp/'message')
         qml=r'''

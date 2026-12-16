@@ -13,10 +13,10 @@ chmod +x "$root/bin/cargo"
 
 dev="$PWD/dev"
 output=$(cd "$root" && PATH="$root/bin:$PATH" DEV_TEST_LOG="$log" "$dev" backend)
-test "$output" = "Built $PWD/target/debug/omamail"
+test "$output" = "Built $HOME/.cache/cargo-build/omamail/debug/omamail"
 
 output=$(cd "$root" && PATH="$root/bin:$PATH" DEV_TEST_LOG="$log" "$dev" run)
-printf '%s\n' "$output" | grep -F "OMAMAIL_BIN=$PWD/target/debug/omamail"
+printf '%s\n' "$output" | grep -F "OMAMAIL_BIN=$HOME/.cache/cargo-build/omamail/debug/omamail"
 printf '%s\n' "$output" | grep -F "restart the existing Omarchy shell"
 printf '%s\n' "$output" | grep -F "omarchy shell shell toggle omamail '{}'"
 

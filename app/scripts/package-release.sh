@@ -13,8 +13,8 @@ shift
 case "$target" in macos-aarch64|linux-x86_64) ;; *) printf 'unsupported release target: %s\n' "$target" >&2; exit 2 ;; esac
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-host=${OMAMAIL_APP_HOST:-"$repo_root/app/build/omamail-app"}
-backend=${OMAMAIL_BACKEND:-"$repo_root/target/release/omamail"}
+host=${OMAMAIL_APP_HOST:-"$HOME/.cache/cargo-build/omamail/app/omamail-app"}
+backend=${OMAMAIL_BACKEND:-"$HOME/.cache/cargo-build/omamail/release/omamail"}
 qml=${OMAMAIL_STANDALONE_QML:-"$repo_root/app/qml"}
 ui=${OMAMAIL_SHARED_UI:-"$repo_root/ui"}
 manifest=${OMAMAIL_MANIFEST:-"$repo_root/manifest.json"}

@@ -2,10 +2,11 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-binary="$root/target/debug/omamail"
+cache="$HOME/.cache/cargo-build/omamail"
+binary="$cache/debug/omamail"
 
 build_backend() {
-  (cd "$root" && cargo build --locked --target-dir "$root/target" --bin omamail)
+  (cd "$root" && cargo build --locked --target-dir "$cache" --bin omamail)
 }
 
 case "${1-}" in

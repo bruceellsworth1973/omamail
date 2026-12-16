@@ -17,7 +17,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import agent_broker_fixture
 
-BINARY = Path(os.environ.get('OMAMAIL_TEST_BIN', Path(__file__).resolve().parents[1]/'target/debug/omamail')).resolve()
+BINARY = Path(os.environ.get('OMAMAIL_TEST_BIN', Path.home()/'.cache/cargo-build/omamail/debug/omamail')).resolve()
 
 
 class LocalModel(BaseHTTPRequestHandler):

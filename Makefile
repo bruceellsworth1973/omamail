@@ -93,11 +93,12 @@ QML_FILES := ui/Service.qml ui/BarWidget.qml ui/App.qml ui/compose/RecoveryContr
 	ui/components/WindowMoveArea.qml \
 	ui/bar/BarPreview.qml
 APP_QML_FILES := app/qml/Main.qml app/qml/StandaloneShell.qml app/qml/StandaloneManifest.qml
-APP_BUILD_DIR ?= app/build
+CACHE := $(HOME)/.cache/cargo-build/omamail
+APP_BUILD_DIR ?= $(CACHE)/app
 APP_EXEEXT := $(if $(filter Windows_NT,$(OS)),.exe,)
-APP_TARGET_DIR ?= $(CURDIR)/target/standalone
+APP_TARGET_DIR ?= $(CACHE)/standalone
 APP_BACKEND := $(APP_TARGET_DIR)/debug/omamail$(APP_EXEEXT)
-APP_EXECUTABLE := $(CURDIR)/$(APP_BUILD_DIR)/omamail-app$(APP_EXEEXT)
+APP_EXECUTABLE := $(APP_BUILD_DIR)/omamail-app$(APP_EXEEXT)
 
 .PHONY: test test-js test-shell test-shell-portable test-shell-libcurl \
 	test-qml test-app-qml test-local test-backend-process qml-check validate bench install \
@@ -114,8 +115,8 @@ test: test-rust test-js test-shell test-qml
 test-local: test test-backend-process
 
 test-backend-process:
-	cargo build --locked --target-dir "$(CURDIR)/target" --bin omamail
-	node ui/tests/test_backend_queue.js target/debug/omamail
+	cargo build --locked --target-dir "$(CACHE)" --bin omamail
+	node ui/tests/test_backend_queue.js $(CACHE)/debug/omamail
 	python3 tests/test_backend_process.py
 	python3 tests/test_agent_native_bridge.py
 	OMAMAIL_TEST_OPENCODE="$(call agent_cli,opencode)" OMAMAIL_TEST_CODEX="$(call agent_cli,codex)" \
@@ -128,7 +129,7 @@ test-rust:
 	cargo test --locked --features integration-test-credentials
 
 backend:
-	cargo build --locked --release --target-dir "$(CURDIR)/target" --bin omamail
+	cargo build --locked --release --target-dir "$(CACHE)" --bin omamail
 
 # The parsing, formatting, and decision rules live in plain JS precisely so
 # they can be tested without a compositor. These run anywhere node does.
@@ -306,7 +307,7 @@ bench:
 # Needs the Omarchy shell's qs.Commons / qs.Ui on the import path.
 qml-check:
 	$(QMLLINT) -I /usr/share/omarchy/shell $(QML_FILES)
-	$(QMLLINT) -I app/qml/imports -I app/build/qml $(APP_QML_FILES)
+	$(QMLLINT) -I app/qml/imports -I $(APP_BUILD_DIR)/qml $(APP_QML_FILES)
 
 validate: test test-app-qml qml-check
 	omarchy plugin validate .

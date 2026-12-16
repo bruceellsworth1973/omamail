@@ -112,12 +112,12 @@ def main():
     if args.cases:cases=[case for case in cases if case['name'] in args.cases]
     payload=dict(cases=cases,samples=args.samples,batch=args.batch,phases=args.phases,htmlOptions={})
     build_started=time.perf_counter()
-    subprocess.run(['cargo','build','--locked','--release','--example','mail_bench','--target-dir',str(ROOT/'target')],cwd=ROOT,check=True)
+    subprocess.run(['cargo','build','--locked','--release','--example','mail_bench','--target-dir',str(Path.home()/'.cache/cargo-build/omamail')],cwd=ROOT,check=True)
     build_seconds=time.perf_counter()-build_started
     with tempfile.TemporaryDirectory(prefix='omamail-mail-bench-') as directory:
         directory=Path(directory)
         js,js_process=run_process(['node',str(HERE/'node.cjs')],payload,directory,'node')
-        native,native_process=run_process([str(ROOT/'target/release/examples/mail_bench')],payload,directory,'rust')
+        native,native_process=run_process([str(Path.home()/'.cache/cargo-build/omamail/release/examples/mail_bench')],payload,directory,'rust')
         qml=None
         qml_process=None
         if args.qml:
@@ -146,7 +146,7 @@ def main():
     report=dict(date=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),machine=dict(cpu=cpu,platform=platform.platform(),logicalCpus=os.cpu_count(),loadAverageBefore=load_before,loadAverageAfter=os.getloadavg()),
         versions=dict(qml=subprocess.check_output(['/usr/lib/qt6/bin/qml','--version'],text=True,env=dict(os.environ,QT_QPA_PLATFORMTHEME='',GSETTINGS_BACKEND='memory'),stderr=subprocess.DEVNULL).strip() if args.qml else None,node=js['engine'],rust=subprocess.check_output(['rustc','--version'],text=True).strip()),
         conditions=args.conditions,commandWallSeconds=time.perf_counter()-command_started,buildWallSeconds=build_seconds,
-        baseline=manifest,nativeBinarySha256=hashlib.sha256((ROOT/"target/release/examples/mail_bench").read_bytes()).hexdigest(),
+        baseline=manifest,nativeBinarySha256=hashlib.sha256((Path.home()/".cache/cargo-build/omamail/release/examples/mail_bench").read_bytes()).hexdigest(),
         nativeSourceSha256={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((ROOT/"src/message").rglob("*.rs"))},
         samples=args.samples,batch=args.batch,warmupOperations=5,attachmentMiB=args.attachment_mib,
         corpus=[{k:v for k,v in c.items() if k not in ('raw','html')} for c in payload['cases']],
