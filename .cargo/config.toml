@@ -1,0 +1,8 @@
+[profile.release]
+lto = false
+codegen-units = 256
+incremental = true
+
+[build]
+build-dir = "/home/chaos/.cache/cargo-build/omamail"
+target-dir = "/home/chaos/.cache/cargo-build/omamail"
