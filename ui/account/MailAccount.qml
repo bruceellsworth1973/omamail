@@ -182,6 +182,8 @@ Item {
   // folder inherently and therefore never passes this into a label change.
   property string rawLabelId: ""
   property var messages: []
+  property int messagesRevision: 0
+  onMessagesChanged: messagesRevision++
   property var previewMessages: []
   property var departures: []
   property var departureOrder: []
@@ -331,8 +333,9 @@ Item {
       }
     }
   }
-  onSelectedThreadChanged: queueConversation("project", null, null, null)
-  onMemberSummariesChanged: queueConversation("project", null, null, null)
+  property int threadRevision: 0
+  onSelectedThreadChanged: { threadRevision++; queueConversation("project", null, null, null) }
+  onMemberSummariesChanged: { threadRevision++; queueConversation("project", null, null, null) }
 
   // Parsed trees are expensive and immutable after sanitize returns. Keep only
   // the recent working set in memory; the durable cache remains the sender's
@@ -1463,8 +1466,7 @@ Item {
     var serial = ++conversationSerial
     var account = accountId
     var selected = selectedId
-    var beforeMembers = JSON.stringify(memberSummaries)
-    var beforeThread = JSON.stringify(selectedThread)
+    var beforeRevision = threadRevision
     backend.call("account.conversation", {
       operation: job.operation, thread: selectedThread, summaries: memberSummaries,
       selectedId: selectedId, summary: job.summary, additions: job.additions,
@@ -1476,13 +1478,11 @@ Item {
       if (!root || serial !== root.conversationSerial) return
       root.conversationBusy = false
       if (!error && result && account === root.accountId && selected === root.selectedId
-          && beforeMembers === JSON.stringify(root.memberSummaries)
-          && beforeThread === JSON.stringify(root.selectedThread)) {
+          && beforeRevision === root.threadRevision) {
         root.conversationOrganisation = result
-        if (job.operation === "select" && JSON.stringify(result.thread) !== beforeThread)
+        if (job.operation === "select" && result.threadChanged === true)
           root.selectedThread = result.thread
-        if ((job.operation === "merge" || job.operation === "seed")
-            && JSON.stringify(result.summaries) !== beforeMembers)
+        if ((job.operation === "merge" || job.operation === "seed") && result.summariesChanged === true)
           root.memberSummaries = result.summaries
         if (typeof job.after === "function") job.after(result)
       } else if (!error && account === root.accountId && selected === root.selectedId
@@ -1654,7 +1654,7 @@ Item {
     backend.call("public.image", {url:source}, function(result, error) {
       if (serial !== root.imageFetchSerial) return
       var data = result && !error ? String(result.data || "") : ""
-      if (!Html.isRasterDataImage(data)) data = ""
+      if (!Html.isPreparedImage(data)) data = ""
       if (data !== "") {
         var prepared = ({})
         for (var key in root.remoteImageData) prepared[key] = root.remoteImageData[key]
@@ -1679,7 +1679,7 @@ Item {
       return
     }
     if (remoteImageData && Object.prototype.hasOwnProperty.call(remoteImageData, wanted)
-      && Html.isRasterDataImage(String(remoteImageData[wanted] || ""))) {
+      && Html.isPreparedImage(String(remoteImageData[wanted] || ""))) {
       done(String(remoteImageData[wanted]))
       return
     }
@@ -1694,7 +1694,7 @@ Item {
     backend.call("public.image", {url:wanted}, function(result, error) {
       if (account !== root.accountId || selection !== root.selectedId || detail !== root.detailSerial) return
       var data = result && !error ? String(result.data || "") : ""
-      done(Html.isRasterDataImage(data) ? data : "")
+      done(Html.isPreparedImage(data) ? data : "")
     })
   }
 

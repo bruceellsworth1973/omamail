@@ -1520,6 +1520,7 @@ Item {
         id: accounts[i].id,
         label: Accounts.label(accounts[i]),
         messages: host ? host.messages : [],
+        messagesRevision: host ? host.messagesRevision : 0,
         // Whether this mailbox has more to come, which is what decides where
         // the merge has to stop: a source still holding mail below its last
         // row would leave a hole in the middle of the list.
@@ -1589,6 +1590,8 @@ Item {
   property bool unifiedRequestQueued: false
   property string unifiedAccountKey: ""
   property string unifiedSnapshotError: ""
+  property var unifiedSentRevisions: ({})
+  property int unifiedMergeRevision: 0
   readonly property var unifiedMessages: unified
     ? (unifiedSnapshot.messages || []) : []
 
@@ -1602,6 +1605,7 @@ Item {
     if (!unified || key !== unifiedAccountKey) {
       unifiedSnapshot = ({})
       unifiedSnapshotError = ""
+      unifiedMergeRevision = 0
     }
     unifiedAccountKey = key
     unifiedSnapshotTimer.restart()
@@ -1612,19 +1616,40 @@ Item {
     unifiedRequestQueued = false
     unifiedRequestPending = true
     var generation = unifiedRevision
+    var sent = ({})
+    var sources = (unifiedSources || []).map(function(source) {
+      sent[source.id] = source.messagesRevision
+      var outgoing = { id: source.id, label: source.label, hasMore: source.hasMore, messagesRevision: source.messagesRevision }
+      if (root.unifiedSentRevisions[source.id] !== source.messagesRevision) outgoing.messages = source.messages
+      return outgoing
+    })
     backend.call("model.unified", {
-      sources: unifiedSources, abilities: unifiedAbilities,
-      states: unifiedStates, summaries: accountSummaries
+      sources: sources, abilities: unifiedAbilities,
+      states: unifiedStates, summaries: accountSummaries, mergeRevision: unifiedMergeRevision
     }, function(value, error) {
       if (!root) return
       root.unifiedRequestPending = false
-      if (root.unified && generation === root.unifiedRevision) {
-        if (error || !value) root.unifiedSnapshotError = "Could not combine mailboxes"
-        else {
-          var rows = value.messages || []
-          for (var i = 0; i < rows.length; i++) {
-            if (rows[i].date) rows[i].date = new Date(rows[i].date)
+      if (error || !value) {
+        root.unifiedSentRevisions = ({})
+        root.unifiedMergeRevision = 0
+        if (error && error.message === "model_source_unknown") {
+          root.unifiedRequestQueued = true
+        } else if (root.unified && generation === root.unifiedRevision) {
+          console.warn("Could not combine mailboxes: " + JSON.stringify(error))
+          root.unifiedSnapshotError = "Could not combine mailboxes"
+        }
+      } else {
+        root.unifiedSentRevisions = sent
+        if (root.unified && generation === root.unifiedRevision) {
+          if (value.messages === undefined) {
+            value.messages = root.unifiedSnapshot.messages || []
+          } else {
+            var rows = value.messages
+            for (var i = 0; i < rows.length; i++) {
+              if (rows[i].date) rows[i].date = new Date(rows[i].date)
+            }
           }
+          root.unifiedMergeRevision = value.mergeRevision
           root.unifiedSnapshot = value
           root.unifiedSnapshotError = ""
         }
@@ -1920,14 +1945,6 @@ Item {
   readonly property string viewedMailboxKey: String(conversationProjection.viewedMailboxKey || "")
   property var conversationProjection: ({ showsRail: false, stops: [], caption: "", navigation: {}, memberIds: [] })
   property int conversationProjectionSerial: 0
-  // What the projection in hand was asked about: the source as text, and the
-  // account, thread and mailbox it names (`Model.projectionKey`). The source
-  // is an object literal, so it is a new object — and
-  // `conversationSourceChanged` fires — whenever any input is reassigned,
-  // whether or not anything in it is different. In All mailboxes that is
-  // constant: the composed thread and members are built afresh on every
-  // read, and the mailbox list is a new array on every snapshot. Compared as
-  // text, an unchanged source asks nothing.
   property string projectedSource: ""
   property string projectedRail: ""
   readonly property var conversationSource: ({
@@ -1941,36 +1958,28 @@ Item {
     // `thread.id` as the provider gave it, so two accounts can each hold a `t1`.
     accountId: reading ? String(reading.accountId || "") : ""
   })
-  // A new projection is asked for; until it lands, the one in hand stays up
-  // when it is about the same rail — the same thread, in the same mailbox, of
-  // the same account (`Model.pendingProjection`).
-  // Blanking it drew the rail to nothing and reflowed the reader on every
-  // member merge, mark-read and list refresh that opening a thread brings —
-  // several times per open. `sourceText` is the source already serialised by
-  // the caller, when it has it.
-  function scheduleConversationProjection(sourceText) {
+  readonly property string conversationSourceKey: [
+    reading ? String(reading.accountId || "") : "", reading ? reading.threadRevision : 0, selectedId, mailboxKey,
+    searchQuery !== "" || rawQuery !== "", !!reading && reading.showsConversations,
+    (mailboxes || []).map(function(mailbox) { return mailbox.key + "\u0001" + mailbox.label }).join("\u0002")
+  ].join("\u0003")
+  function scheduleConversationProjection() {
     conversationProjectionSerial++
     var source = conversationSource
     var rail = Model.projectionKey(source)
     var sameRail = rail === projectedRail
-    projectedSource = sourceText || JSON.stringify(source)
+    projectedSource = conversationSourceKey
     projectedRail = rail
     conversationProjection = Model.pendingProjection(conversationProjection, sameRail)
     conversationProjectionTimer.restart()
   }
   Timer { id: conversationProjectionTimer; interval: 0; onTriggered: root.refreshConversationProjection() }
-  onConversationSourceChanged: {
-    var text = JSON.stringify(conversationSource)
-    if (text === projectedSource) return
-    scheduleConversationProjection(text)
-  }
+  onConversationSourceKeyChanged: if (conversationSourceKey !== projectedSource) scheduleConversationProjection()
   function refreshConversationProjection() {
     if (!backend || !backend.ready) return
     var serial = conversationProjectionSerial
     backend.call("account.conversation", conversationSource, function(result, error) {
       if (!root || serial !== root.conversationProjectionSerial) return
-      // A failed ask leaves the source unanswered: forget it was asked, so
-      // the next change of the same source asks again.
       if (error || !result) { root.projectedSource = ""; return }
       root.conversationProjection = result
     })

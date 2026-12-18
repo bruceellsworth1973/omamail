@@ -22,8 +22,16 @@ Item {
   }
 
   function put(scope, startMs, endMs, events, refreshedSourceIds) {
-    store = Cache.putRange(store, scope, startMs, endMs, events, Date.now(), refreshedSourceIds)
-    if (loaded) saveTimer.restart()
+    var fetchedAt = Date.now()
+    store = Cache.putRange(store, scope, startMs, endMs, events, fetchedAt, refreshedSourceIds)
+    if (!loaded || !backend || !backend.ready) return
+    var range = { name: cacheName, scope: String(scope || ""), startMs: Math.floor(Number(startMs) || 0),
+      endMs: Math.floor(Number(endMs) || 0), at: fetchedAt, events: Array.isArray(events) ? events : [] }
+    if (Array.isArray(refreshedSourceIds)) range.refreshedSourceIds = refreshedSourceIds
+    backend.call("cache.calendarPut", range, function(result, error) {
+      if (error) console.warn("Calendar cache " + root.cacheName + " could not be saved: " + JSON.stringify(error))
+      else root.saved()
+    })
   }
 
   function restore() {
@@ -46,15 +54,5 @@ Item {
     ignoreUnknownSignals: true
     function onReadyChanged() { root.restore() }
   }
-  Timer {
-    id: saveTimer
-    interval: 800
-    onTriggered: {
-      if (!root.loaded || !root.backend || !root.backend.ready) return
-      root.backend.call("cache.calendarPut", { name: root.cacheName, store: root.store }, function(result, error) {
-        if (error) console.warn("Calendar cache " + root.cacheName + " could not be saved: " + JSON.stringify(error))
-        else root.saved()
-      })
-    }
-  }
+
 }

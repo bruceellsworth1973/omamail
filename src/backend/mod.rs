@@ -17,6 +17,8 @@ pub struct Session {
     pub(crate) gmail: std::sync::Arc<crate::providers::gmail::Session>,
     mail: crate::sync::Sync,
     calendar_watch: crate::calendar::watch::CalendarWatch,
+    #[cfg(all(feature = "agent", unix))]
+    pub(crate) agent_job_updates: crate::agent::job_updates::AgentJobUpdates,
     auth: crate::auth::Session,
     jmap: std::sync::Arc<crate::providers::jmap::Session>,
     outbox: crate::outbox::Outbox,
@@ -45,6 +47,8 @@ impl Default for Session {
             upload_jobs: tokio::sync::Semaphore::new(2),
             mail: crate::sync::Sync::new(gmail.clone(), jmap.clone(), queries.clone()),
             calendar_watch: crate::calendar::watch::CalendarWatch::new(gmail.clone()),
+            #[cfg(all(feature = "agent", unix))]
+            agent_job_updates: crate::agent::job_updates::AgentJobUpdates::new(),
             gmail,
             auth: Default::default(),
             jmap,
@@ -172,7 +176,7 @@ impl Session {
             let params = params.clone();
             return tokio::task::spawn_blocking(move || {
                 if method == "model.unified" {
-                    crate::account::unified::apply(&params)
+                    crate::account::unified_resident::apply(&params)
                 } else {
                     crate::account::model::apply(&params)
                 }
@@ -293,7 +297,13 @@ impl Session {
                 .and_then(Value::as_str)
                 .ok_or("invalid_params")?;
             return if method == "public.image" {
-                Ok(json!({"data":crate::public_http::image(url).await?}))
+                let data_uri = crate::public_http::image(url).await?;
+                let stored = tokio::task::spawn_blocking(move || {
+                    crate::public_http::image_files::store(&data_uri)
+                })
+                .await
+                .map_err(|_| "worker_failed")??;
+                Ok(json!({"data":stored}))
             } else {
                 Ok(json!({"status":crate::public_http::unsubscribe(url).await?}))
             };

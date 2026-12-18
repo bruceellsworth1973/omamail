@@ -354,15 +354,6 @@ Item {
     running: root.available() && root.selectedAgent === "System default"
     onTriggered: root.refreshAvailability()
   }
-  Timer {
-    interval: 500
-    repeat: true
-    running: root.available() && root.anyActive
-    onTriggered: {
-      root.refresh()
-      if (root.shownId !== "" && root.activeIds.indexOf(root.shownId) >= 0) root.show(root.shownId)
-    }
-  }
   onJobsChanged: if (shownId !== "") show(shownId)
   onBackendChanged: {
     generation++
@@ -377,6 +368,11 @@ Item {
     ignoreUnknownSignals: true
     function onReadyChanged() { root.refreshAvailability(); if (root.available()) {root.refresh();root.drainForgets()} }
     function onApiVersionChanged() { root.refreshAvailability() }
+    function onNotification(method, params) {
+      if (method !== "agent.jobsChanged" || !root.available()) return
+      root.refresh()
+      if (root.shownId !== "" && params.ids.indexOf(root.shownId) >= 0) root.show(root.shownId)
+    }
   }
   function jobFor2(jobId) {
     for (var i = 0; i < jobs.length; i++) if (String(jobs[i].id) === String(jobId)) return jobs[i]

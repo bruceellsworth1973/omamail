@@ -12,6 +12,7 @@ mod storage;
 #[cfg(test)]
 mod tests;
 pub mod unified;
+pub mod unified_resident;
 pub use storage::call;
 pub(crate) use storage::{raw_registry, raw_registry_readonly};
 

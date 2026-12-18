@@ -201,7 +201,9 @@ pub fn request(p: &Value) -> Result<Value, &'static str> {
     if rows(&thread["memberIds"]).len() > 2000 || summaries.as_object().unwrap().len() > 2000 {
         return Err("conversation_limit");
     }
-    let result = project(thread, summaries, p)?;
+    let mut result = project(thread, summaries, p)?;
+    result["threadChanged"] = json!(result["thread"] != p["thread"]);
+    result["summariesChanged"] = json!(result["summaries"] != p["summaries"]);
     if serde_json::to_vec(&result)
         .map_err(|_| "invalid_params")?
         .len()
