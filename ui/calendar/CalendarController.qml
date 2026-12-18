@@ -82,7 +82,7 @@ Item {
   property string writeUrl: ""
   property bool eventWriting: false
   readonly property var availableSources: Sources.withMicrosoftAccounts(Sources.withGoogleAccounts(
-    sourceList, service ? service.accountSummaries : []), service ? service.accountSummaries : [])
+    sourceList, service ? service.accountDirectory : []), service ? service.accountDirectory : [])
   // Every account's calendars, not just this mailbox's: the entry hides only
   // when no account has one and nothing was added in Settings.
   readonly property bool noCalendars: Sources.hasNone(sourcesLoaded, availableSources)
@@ -120,7 +120,7 @@ Item {
   readonly property string calendarScope: unifiedCalendarView && accountId !== ""
     ? "__unified__" : accountId
   readonly property var sourceGroups: Sources.groupByAccount(
-    contextSources, service ? service.accountSummaries : [])
+    contextSources, service ? service.accountDirectory : [])
   // The composer offers only calendars a write can run against.
   readonly property var writableSourceGroups: Sources.writableGroups(sourceGroups)
 
@@ -225,13 +225,13 @@ Item {
 
   function sourcesForAccount(wantedAccountId) {
     var available = Sources.withMicrosoftAccounts(Sources.withGoogleAccounts(
-      sourceList, service ? service.accountSummaries : []), service ? service.accountSummaries : [])
+      sourceList, service ? service.accountDirectory : []), service ? service.accountDirectory : [])
     return unifiedCalendarView ? available : Sources.forAccount(available, wantedAccountId)
   }
 
   function discoverableAccount(accountId) {
-    var accounts = service && Array.isArray(service.accountSummaries)
-      ? service.accountSummaries : []
+    var accounts = service && Array.isArray(service.accountDirectory)
+      ? service.accountDirectory : []
     for (var i = 0; i < accounts.length; i++) {
       var account = accounts[i] || {}
       if (String(account.id || "") !== String(accountId || "")) continue
@@ -1073,7 +1073,7 @@ Item {
 
   function failSource(reason, kind) {
     if (refreshScope !== calendarScope) { processNext(); return }
-    var name = Sources.errorLabel(activeSource, service ? service.accountSummaries : [])
+    var name = Sources.errorLabel(activeSource, service ? service.accountDirectory : [])
     lastError = name + ": " + String(reason || "Could not load events")
     lastErrorKind = String(kind || "")
     processNext()

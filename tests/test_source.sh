@@ -563,10 +563,6 @@ fi
 grep -q 'id: dayHeaders' components/WeekCalendarView.qml \
   || fail "the week view must label each day"
 
-# Row fills reach the list/reader divider; content padding belongs inside a
-# row, not in a gutter that cuts every selected background short.
-grep -q 'width: listFlick\.width$' App.qml \
-  || fail "message rows must reach the list column edge"
 grep -q 'leadingBoundaryOverlap: listSplitter.visible ? listSplitter.width : 0' App.qml \
   || fail "the reader toolbar boundary must cross the splitter hit area to meet its visible rule"
 grep -q 'anchors.leftMargin: -root.leadingBoundaryOverlap' components/MessageReader.qml \

@@ -70,7 +70,7 @@ Item {
     property bool backendCanGoogleCalendars: true
     property var backend: ({ ready: false, call: function() {} })
     property bool unifiedCalendarView: false
-    property var accountSummaries: []
+    property var accountDirectory: []
     function withGoogleAccessToken(_accountId, callback) { callback("", "not used by this test") }
     function writeConfig(name, payload, callback) {}
   }

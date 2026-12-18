@@ -16,7 +16,7 @@ Item {
     property bool alwaysRenderHeavyMessages: false
     property int undoSendSeconds: 10
     property int settingChanges: 0
-    property var accountSummaries: []
+    property var accountDirectory: []
     property bool backendCanDiscoverCalendars: true
     property bool backendCanGoogleCalendars: true
     property bool backendCanSaveInvitations: true
@@ -92,7 +92,7 @@ Item {
     when: windowShown
 
     function init() {
-      mailService.accountSummaries = []
+      mailService.accountDirectory = []
       mailService.backendCanDiscoverCalendars = true
       calendarController.sourceList = ({ version: 1, sources: [] })
       calendarController.discoverCalls = 0
@@ -128,7 +128,7 @@ Item {
 
     function test_invitation_destination_is_opt_in_persisted_and_backend_gated() {
       mailService.settings = {}
-      mailService.accountSummaries = [{id:"imap:me@example.org",email:"me@example.org",provider:"imap"},
+      mailService.accountDirectory = [{id:"imap:me@example.org",email:"me@example.org",provider:"imap"},
         {id:"calendar@example.org",email:"calendar@example.org",provider:"gmail",signedIn:true}]
       calendarController.sourceList = {version:1,sources:[{id:"google:work",kind:"google",name:"Work",accountId:"calendar@example.org",readOnly:false}]}
       wait(1)
@@ -147,7 +147,7 @@ Item {
     }
 
     function test_existing_icloud_account_is_discovered_and_selected_in_calendars() {
-      mailService.accountSummaries = [{ id: "imap:person@icloud.com",
+      mailService.accountDirectory = [{ id: "imap:person@icloud.com",
         email: "person@icloud.com", provider: "imap", calendarProvider: "icloud",
         signedIn: true }]
       calendarController.sourceList = ({ version: 1, sources: [{
@@ -196,7 +196,7 @@ Item {
     // settings file with nothing to sign in as. They can be removed here;
     // a calendar whose mailbox is still present is refreshed, not removed.
     function test_a_calendar_whose_mailbox_is_gone_can_be_removed() {
-      mailService.accountSummaries = [{ id: "imap:person@icloud.com",
+      mailService.accountDirectory = [{ id: "imap:person@icloud.com",
         email: "person@icloud.com", provider: "imap", calendarProvider: "icloud",
         signedIn: true }]
       calendarController.sourceList = ({ version: 1, sources: [{
@@ -232,7 +232,7 @@ Item {
     }
 
     function test_old_backend_does_not_offer_discovery() {
-      mailService.accountSummaries = [{ id: "imap:person@icloud.com",
+      mailService.accountDirectory = [{ id: "imap:person@icloud.com",
         email: "person@icloud.com", calendarProvider: "icloud", signedIn: true }]
       mailService.backendCanDiscoverCalendars = false
       wait(1)
@@ -241,7 +241,7 @@ Item {
     }
 
     function test_google_setup_failure_keeps_calendars_and_offers_retry() {
-      mailService.accountSummaries = [{ id: "person@example.org", email: "person@example.org",
+      mailService.accountDirectory = [{ id: "person@example.org", email: "person@example.org",
         provider: "gmail", calendarProvider: "google", signedIn: true }]
       calendarController.sourceList = ({ version: 1, sources: [{ id: "personal", kind: "google",
         accountId: "person@example.org", name: "Personal", enabled: true, readOnly: false,
@@ -261,7 +261,7 @@ Item {
     }
 
     function test_signed_out_google_account_starts_its_own_sign_in() {
-      mailService.accountSummaries = [{ id: "person@example.org", email: "person@example.org",
+      mailService.accountDirectory = [{ id: "person@example.org", email: "person@example.org",
         provider: "gmail", calendarProvider: "google", signedIn: false }]
       wait(1)
       var discover = findChild(settings, "calendar-discover-google")
@@ -273,7 +273,7 @@ Item {
     }
 
     function test_reminders_are_independent_of_visibility_and_default_excludes_readonly() {
-      mailService.accountSummaries = [{ id: "person@example.org", email: "person@example.org",
+      mailService.accountDirectory = [{ id: "person@example.org", email: "person@example.org",
         provider: "gmail", calendarProvider: "google", signedIn: true }]
       calendarController.sourceList = ({ version: 1, sources: [
         { id: "personal", kind: "google", accountId: "person@example.org", name: "Personal",

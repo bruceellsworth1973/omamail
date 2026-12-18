@@ -3048,7 +3048,8 @@ Item {
       root.syncFingerprint = fingerprint
       var first = !root.countPrimed
       root.countPrimed = true
-      if ((first || changed || snapshot.estimate > before || (root.active && root.windowOpen)) && !root.listLoading)
+      if ((first || changed || snapshot.estimate > before
+          || (root.active && root.windowOpen && snapshot.mailboxState !== true)) && !root.listLoading)
         root.loadMessages(false)
       })
     }
@@ -3094,20 +3095,4 @@ Item {
   }
 
 
-  // The unread count is one label read — cheap enough to keep running while
-  // the panel is closed, which is the only way the bar badge stays honest.
-  Timer {
-    id: pollTimer
-    interval: root.refreshIntervalSec * 1000
-    running: root.ready && !root.nativePolling
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: {
-      // Every account polls its count, and refreshCounts loads the list for any
-      // mailbox whose count has risen — that is what feeds the badge and the
-      // notification. An open window keeps its own list current regardless.
-      root.refreshCounts()
-      if (root.active && root.windowOpen) root.loadMessages(false)
-    }
-  }
 }

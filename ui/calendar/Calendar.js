@@ -1404,6 +1404,31 @@ function dayLanes(events, day, hourHeight) {
   })
 }
 
+function eventsByDay(events, days) {
+  var values = Array.isArray(events) ? events : []
+  var dayList = Array.isArray(days) ? days : []
+  var index = Object.create(null)
+  for (var d = 0; d < dayList.length; d++) index[dayList[d].isoDate] = []
+  if (dayList.length === 0) return index
+  for (var i = 0; i < values.length; i++) {
+    var event = values[i]
+    if (!event || !event.start) continue
+    var start = event.start.ms
+    var end = event.end ? event.end.ms : start + 1
+    var low = 0
+    var high = dayList.length
+    while (low < high) {
+      var middle = (low + high) >> 1
+      if (dayList[middle].endMs > start) high = middle
+      else low = middle + 1
+    }
+    for (var k = low; k < dayList.length && dayList[k].startMs < end; k++)
+      index[dayList[k].isoDate].push(event)
+  }
+  for (var key in index) index[key].sort(compareEvents)
+  return index
+}
+
 function eventsOnDay(events, day) {
   var values = Array.isArray(events) ? events : []
   var out = []

@@ -28,7 +28,7 @@ Column {
   signal openCalendarRequested()
   readonly property var settingsSources: {
     var groups = Sources.groupByAccount(controller ? controller.availableSources : null,
-      service ? service.accountSummaries : [])
+      service ? service.accountDirectory : [])
     var values = []
     for (var i = 0; i < groups.length; i++) values = values.concat(groups[i].calendars)
     return values
@@ -38,15 +38,15 @@ Column {
   })
 
   function accountIndex(id) {
-    var accounts = root.service ? root.service.accountSummaries : []
+    var accounts = root.service ? root.service.accountDirectory : []
     for (var i = 0; i < accounts.length; i++) if (accounts[i].id === id) return i
     return -1
   }
 
   function discoverableAccounts() {
     if (!root.service || root.service.backendCanDiscoverCalendars !== true) return []
-    var accounts = root.service && Array.isArray(root.service.accountSummaries)
-      ? root.service.accountSummaries : []
+    var accounts = root.service && Array.isArray(root.service.accountDirectory)
+      ? root.service.accountDirectory : []
     return accounts.filter(function(account) {
       return account
         && (account.calendarProvider === "microsoft" || account.calendarProvider === "icloud"
@@ -61,8 +61,8 @@ Column {
 
   function accountLabel(source) {
     var wanted = String(source && source.accountId || "")
-    var accounts = root.service && Array.isArray(root.service.accountSummaries)
-      ? root.service.accountSummaries : []
+    var accounts = root.service && Array.isArray(root.service.accountDirectory)
+      ? root.service.accountDirectory : []
     for (var i = 0; i < accounts.length; i++) {
       if (String(accounts[i] && accounts[i].id || "") === wanted)
         return String(accounts[i].email || accounts[i].label || "")
@@ -72,7 +72,7 @@ Column {
 
   function orphaned(source) {
     return Sources.orphaned(source,
-      root.service && Array.isArray(root.service.accountSummaries) ? root.service.accountSummaries : [])
+      root.service && Array.isArray(root.service.accountDirectory) ? root.service.accountDirectory : [])
   }
 
   // A hand-added calendar is removed here; one that came with a mailbox is
@@ -119,7 +119,7 @@ Column {
   // One default per account, asked only where the account has more than one
   // calendar to put a new event in.
   readonly property var defaultChoices: Sources.writableGroups(Sources.groupByAccount(
-    { sources: writableSources }, service ? service.accountSummaries : []))
+    { sources: writableSources }, service ? service.accountDirectory : []))
     .filter(function(group) { return group.calendars.length > 1 })
 
   readonly property var reminderSources: settingsSources.filter(function(source) {
@@ -854,7 +854,7 @@ Column {
     }
     Repeater {
       id: invitationMailboxes
-      model: root.service ? root.service.accountSummaries.filter(function(account) {
+      model: root.service ? root.service.accountDirectory.filter(function(account) {
         return Provider.calendarAttendanceMethod(account.provider) === ""
       }) : []
       SettingRow {

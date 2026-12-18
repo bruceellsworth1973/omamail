@@ -17,7 +17,7 @@ Item {
   property alias inbox: reminderInbox
   visible: false
 
-  CalendarReminderInbox { id: reminderInbox; service: root.service }
+  CalendarReminderInbox { id: reminderInbox; service: root.service; onActionSaved: Qt.callLater(root.poll) }
 
   function refresh() {
     if (!calendars.sourcesLoaded || calendars.loading) return
@@ -39,11 +39,12 @@ Item {
       candidates: Reminders.candidates(calendars.events, calendars.availableSources) }, function(result, error) {
       root.polling = false
       if (error) { root.lastError = "Desktop reminders could not read their saved state"; return }
-      if (result && result.retry === true) return
+      if (result && result.retry === true) { root.scheduleNextReminder(Date.now() + 1000); return }
       root.lastError = ""
       root.lastCheck = now
       var notifications = result && Array.isArray(result.notifications) ? result.notifications : []
       for (var i = 0; i < notifications.length; i++) root.deliver(notifications[i])
+      root.scheduleNextReminder(Number(result && result.nextDue) || 0)
     })
   }
 
@@ -76,7 +77,13 @@ Item {
       Qt.callLater(root.refresh)
     }
   }
-  Timer { interval: 30000; running: true; repeat: true; onTriggered: root.poll() }
+  Timer { id: nextReminderTimer; repeat: false; onTriggered: root.poll() }
+
+  function scheduleNextReminder(nextDue) {
+    if (nextDue <= 0) { nextReminderTimer.stop(); return }
+    nextReminderTimer.interval = Math.min(2147483647, Math.max(0, nextDue - Date.now()))
+    nextReminderTimer.restart()
+  }
 
   Component {
     id: notification

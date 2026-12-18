@@ -425,7 +425,7 @@ Preloading issues read-only requests and never marks messages read. `j`/`k`
 navigation opens the selected message explicitly, so its normal mark-read
 behavior is separate from preloading.
 
-All six providers have native check paths: Gmail reads an unread query and a
+All six providers have native check paths: Gmail first reads the mailbox's `historyId` (`users.getProfile`, one quota unit) and, when it has not moved since the last check, answers the previous result with no further request; otherwise it reads an unread query and a
 small metadata sample; HEY uses its official unread listing; JMAP performs
 `Email/query` and `Email/get`; Microsoft 365 reads the Inbox's folder counts and
 the newest unread rows over Graph; IMAP and Outlook read mailbox status. The last
@@ -433,7 +433,7 @@ pair currently provide counts/fingerprints without message preview samples.
 The backend publishes `mail.updated` notifications containing the account,
 sequence, timestamp, count, available message samples and static error state.
 A failure preserves the last successful data. Native fingerprints also detect changed message samples when the count stays equal. The service updates desktop
-state from these events instead of using an open reader's timer to fetch mail.
+state from these events: an open window reloads its list when the fingerprint changes, and, for a snapshot without `mailboxState`, at every check. The Gmail `historyId` is its snapshot's `fingerprint`, with `mailboxState: true`.
 
 Checks run on the watch interval. IMAP and Outlook watches also keep one dedicated connection per account idling on INBOX (RFC 2177). It is opened with `EXAMINE`, so watching never clears `\Recent`, and an untagged `EXISTS`, `EXPUNGE` or `FETCH` wakes the account's check instead of waiting for the interval; further changes within two seconds of the first wake it once. IDLE is ended and issued again every four minutes, which keeps a quiet connection alive through middleboxes and notices one that died silently; a wall-clock jump after the machine sleeps ends the session at once. A failed session reconnects after five seconds, doubling to five minutes with some jitter, reset once a session completes a refresh; a failed login or unavailable credential waits the full five minutes. Every session after the first asks for one check, because a change during the gap raised nothing. A server that ends IDLE on its own counts as a failed session rather than being idled again at once. Only a server that does not advertise IDLE ends the attempt, for as long as the watch lasts. Replacing, removing or shutting down the watch closes the connection, and polling continues in every case. JMAP's separate event stream supplies its push support; Gmail, HEY and Microsoft 365 (Graph change notifications need a public endpoint) remain periodic.
 
@@ -452,6 +452,8 @@ or control the GUI session's in-memory watches.
 - CalDAV and iCloud: a depth-0 `PROPFIND` for the collection's `DAV:sync-token` (RFC 6578); a different token means a change.
 
 The first check of a source only records its marker. A provider that expires a marker (HTTP 410) counts as a change and the next check records a new one. Changed sources are published as one `calendar.changed {sources}` notification per interval; a source whose check fails is published once as `calendar.watchFailed {failures: [{sourceId, error}]}`, and again only when its error changes. `Service.qml` registers every enabled or reminder-enabled source when the source list changes and checks every 10 seconds (the interval is the implementer's choice). On `calendar.changed` it refreshes the bar preview, the reminder window and the window's visible range, and once the bar preview's cache is saved it runs the `calendar-changed` hooks. A one-shot timer at local midnight moves the bar preview and reminder window to the new day.
+
+`calendar.reminders` with `operation: "poll"` answers the reminders due now and `nextDue`, the earliest later moment a candidate or snoozed reminder falls due (null when none). `CalendarReminders.qml` polls when its events finish loading, after a snooze or dismiss is saved, and at `nextDue` by a one-shot timer.
 
 ## Hooks
 

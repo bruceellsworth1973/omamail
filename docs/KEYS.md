@@ -284,7 +284,7 @@ older than API 10 records nothing and the arrows are not shown.
 
 ## The cursor
 
-Hover must not write `cursorId`: Qt re-reports hover as content scrolls beneath a stationary pointer. Reveal keyboard selection with `Model.contentYToReveal`; the list is a `Column`, not a view with `positionViewAtIndex`.
+Hover must not write `cursorId`: Qt re-reports hover as content scrolls beneath a stationary pointer. Reveal keyboard selection with `MessageList.revealRow`, which calls `positionViewAtIndex` with `ListView.Contain`.
 
 `cursorId` is where the keyboard is. `selectedId` is what the reader shows.
 They are two different things, and conflating them was the first bug in this
@@ -333,14 +333,16 @@ The last two exist because a cursor pointing at a message that is not listed
 cannot be found, and `cursorAfterOffset` restarts at the top from there. Every
 "the cursor jumped back to the first row" report is that.
 
-The list is a `Column` of rows inside a `Flickable`, not a `ListView` — the
-panel already owns a scroller, and nesting a second gives every wheel event two
-plausible targets. So there is no `positionViewAtIndex`, and keyboard movement
-has to scroll the list itself: **`Model.contentYToReveal`** decides where the
-scroller goes, leaving it alone while the row is already visible so stepping one
-row does not drag the list under someone reading it. It is called from
-`moveCursor`, not from `cursorId` changing. Hover never changes the cursor, and
-scrolling under the pointer would fight the mouse.
+The list is a `ListView` and its own scroller. It creates rows only for the
+visible area and a cache four screens tall; its model holds one entry per
+message id, and when the account's list changes only the rows that left,
+arrived or moved are removed, inserted or moved, so a row keeps its delegate
+while its summary is read again by id. Keyboard movement scrolls it with
+`positionViewAtIndex(index, ListView.Contain)`, which leaves the list alone
+while the row is already visible so stepping one row does not drag the list
+under someone reading it. It is called from `moveCursor`, not from `cursorId`
+changing. Hover never changes the cursor, and scrolling under the pointer
+would fight the mouse.
 
 ## The mouse
 

@@ -120,6 +120,7 @@ fn call_at(root: &Path, params: &Value) -> Result<Value> {
     let now = params["now"].as_i64().ok_or("invalid_params")?;
     entries.retain(|_, entry| entry["end"].as_i64().unwrap_or(0).saturating_add(86400000) > now);
     let mut notifications: Vec<Value> = Vec::new();
+    let mut next_due: Option<i64> = None;
     if params["operation"] == "poll" {
         let candidates = params["candidates"].as_array().ok_or("invalid_params")?;
         let last_check = params["lastCheck"].as_i64().unwrap_or(0);
@@ -142,6 +143,9 @@ fn call_at(root: &Path, params: &Value) -> Result<Value> {
             let due = pending
                 .and_then(|record| record["due"].as_i64())
                 .unwrap_or(candidate["due"].as_i64().unwrap());
+            if due > now {
+                next_due = Some(next_due.map_or(due, |earliest| earliest.min(due)));
+            }
             let on_time =
                 due <= now && now - due <= 60000 && (pending.is_some() || due > last_check);
             let catch_up = due <= now && start <= now && now - start <= 600000;
@@ -186,7 +190,7 @@ fn call_at(root: &Path, params: &Value) -> Result<Value> {
         return Err("calendar_too_many_reminders");
     }
     crate::platform::private_fs::atomic_replace(&dir, "calendar-reminders.json", &bytes)?;
-    Ok(json!({"notifications":notifications}))
+    Ok(json!({"notifications":notifications,"nextDue":next_due}))
 }
 
 #[cfg(test)]

@@ -29,7 +29,7 @@ Item {
     property int calendarSnoozeMinutes: 5
     property var calendarReminderInbox: inbox
     property var calendarController: null
-    property var accountSummaries: []
+    property var accountDirectory: []
   }
   Calendar.CalendarReminderInbox { id: inbox; service: mailService }
   Component {
