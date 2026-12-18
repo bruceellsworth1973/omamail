@@ -443,6 +443,20 @@ cancels and joins the watcher tasks. The GUI service must still register the
 accounts it wants watched; the CLI's independent process does not attach to
 or control the GUI session's in-memory watches.
 
+## Calendar change checks
+
+`calendar.watch {sources, intervalSec}` replaces the watched set with the given calendar sources (the same source objects `calendar.request` takes; `intervalSec` 5–3600) and `calendar.unwatch {}` stops it. Each interval the backend asks every source, concurrently, the provider's own change marker and nothing else:
+
+- Google: `events.list` with the calendar's `syncToken` and `fields=nextPageToken,nextSyncToken,items(id)`; any item means a change. The first check pages once through the ids to obtain the token.
+- Microsoft: the source's `calendarView/delta` link, for a window from a year back to two years ahead; any `value` entry means a change.
+- CalDAV and iCloud: a depth-0 `PROPFIND` for the collection's `DAV:sync-token` (RFC 6578); a different token means a change.
+
+The first check of a source only records its marker. A provider that expires a marker (HTTP 410) counts as a change and the next check records a new one. Changed sources are published as one `calendar.changed {sources}` notification per interval; a source whose check fails is published once as `calendar.watchFailed {failures: [{sourceId, error}]}`, and again only when its error changes. `Service.qml` registers every enabled or reminder-enabled source when the source list changes and checks every 10 seconds (the interval is the implementer's choice). On `calendar.changed` it refreshes the bar preview, the reminder window and the window's visible range, and once the bar preview's cache is saved it runs the `calendar-changed` hooks. A one-shot timer at local midnight moves the bar preview and reminder window to the new day.
+
+## Hooks
+
+`hooks.run {event}` starts every executable file in `$XDG_CONFIG_HOME/omamail/hooks/`, in name order, each with the event name as its only argument and stdin and stdout closed, and answers `{started}` with their paths without waiting for them. The event is `calendar-changed`. A hook that cannot start or exits unsuccessfully is logged to the backend's stderr with its path, event and status.
+
 ## Validation and remaining boundaries
 
 Run `make test-local` for Rust, JavaScript, QML/security checks and the real

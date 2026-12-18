@@ -16,6 +16,7 @@ pub struct Session {
     upload_jobs: tokio::sync::Semaphore,
     pub(crate) gmail: std::sync::Arc<crate::providers::gmail::Session>,
     mail: crate::sync::Sync,
+    calendar_watch: crate::calendar::watch::CalendarWatch,
     auth: crate::auth::Session,
     jmap: std::sync::Arc<crate::providers::jmap::Session>,
     outbox: crate::outbox::Outbox,
@@ -43,6 +44,7 @@ impl Default for Session {
             agent_context: Default::default(),
             upload_jobs: tokio::sync::Semaphore::new(2),
             mail: crate::sync::Sync::new(gmail.clone(), jmap.clone(), queries.clone()),
+            calendar_watch: crate::calendar::watch::CalendarWatch::new(gmail.clone()),
             gmail,
             auth: Default::default(),
             jmap,
@@ -430,6 +432,12 @@ impl Session {
             return tokio::task::spawn_blocking(move || crate::calendar::reminders::call(&params))
                 .await
                 .map_err(|_| "calendar_reminders_unavailable")?;
+        }
+        if matches!(method, "calendar.watch" | "calendar.unwatch") {
+            return self.calendar_watch.call(method, params).await;
+        }
+        if method == "hooks.run" {
+            return crate::hooks::run(params).await;
         }
         if method == "calendar.verify" {
             return Box::pin(crate::calendar::verify(params)).await;

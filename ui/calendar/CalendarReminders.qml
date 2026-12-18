@@ -76,7 +76,6 @@ Item {
       Qt.callLater(root.refresh)
     }
   }
-  Timer { interval: 60000; running: true; repeat: true; onTriggered: root.refresh() }
   Timer { interval: 30000; running: true; repeat: true; onTriggered: root.poll() }
 
   Component {

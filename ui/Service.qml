@@ -1674,6 +1674,43 @@ Item {
     barCalendar.refresh(range[0], range[1])
   }
 
+  property bool calendarHooksPending: false
+  property string calendarWatchKey: ""
+
+  function watchCalendarSources() {
+    if (!backend || !backend.ready) return
+    var sources = sharedCalendar.availableSources.sources.filter(function(source) {
+      return !!source && (source.enabled !== false || source.remindersEnabled === true)
+        && (source.kind === "google" || source.kind === "microsoft" || source.kind === "caldav" || source.kind === "icloud")
+    })
+    var key = JSON.stringify(sources)
+    if (key === calendarWatchKey) return
+    calendarWatchKey = key
+    backend.call("calendar.watch", { sources: sources, intervalSec: 10 }, function(result, error) {
+      if (!error) return
+      root.calendarWatchKey = ""
+      console.warn("Calendar watch could not start: " + JSON.stringify(error))
+    })
+  }
+
+  function applyCalendarChange() {
+    calendarHooksPending = true
+    refreshCalendarPreview()
+    if (calendarReminderLoader.item) calendarReminderLoader.item.refresh()
+    sharedCalendar.reloadVisibleRange()
+  }
+
+  function runCalendarHooks() {
+    backend.call("hooks.run", { event: "calendar-changed" }, function(result, error) {
+      if (error) console.warn("Calendar hooks could not run: " + JSON.stringify(error))
+    })
+  }
+
+  function msUntilNextLocalDay() {
+    var now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 1000
+  }
+
   function openCalendarEditor() {
     var url = CalendarSources.calendarEditorUrl(sharedCalendar.sourceList)
     if (url !== "") openExternal(url)
@@ -2674,6 +2711,7 @@ Item {
       Qt.callLater(root.refreshCalendarPreview)
     }
     onSourcesLoadedChanged: barCalendar.sourcesLoaded = sourcesLoaded
+    onAvailableSourcesChanged: Qt.callLater(root.watchCalendarSources)
   }
 
   CalendarController {
@@ -2682,6 +2720,11 @@ Item {
     pluginDir: root.pluginDir
     cacheName: "calendar-bar"
     Component.onCompleted: Qt.callLater(root.refreshCalendarPreview)
+    onCacheSaved: {
+      if (!root.calendarHooksPending || loading) return
+      root.calendarHooksPending = false
+      root.runCalendarHooks()
+    }
   }
 
   Loader {
@@ -2698,10 +2741,15 @@ Item {
   }
 
   Timer {
-    interval: 600000
-    repeat: true
+    id: calendarDayRollover
     running: true
-    onTriggered: root.refreshCalendarPreview()
+    interval: root.msUntilNextLocalDay()
+    onTriggered: {
+      root.refreshCalendarPreview()
+      if (calendarReminderLoader.item) calendarReminderLoader.item.refresh()
+      interval = root.msUntilNextLocalDay()
+      start()
+    }
   }
 
   // Count-based delegates survive account metadata saves and in-flight callbacks.
@@ -2946,11 +2994,16 @@ Item {
     function onNotification(method, params) {
       if (method === "accounts.changed" && params && params.revision !== root.accountsRevision)
         root.restoreAccountRegistry()
+      else if (method === "calendar.changed") root.applyCalendarChange()
+      else if (method === "calendar.watchFailed")
+        console.warn("Calendar change check failed: " + JSON.stringify(params))
     }
     function onReadyChanged() {
       root.scheduleSenderIdentities()
       root.scheduleConversationProjection()
+      root.calendarWatchKey = ""
       if (root.backend.ready) {
+        Qt.callLater(root.watchCalendarSources)
         if (root.accountsSaveQueued) root.saveAccounts(root.accountsSaveQueuedAllowDrop ? { allowDrop: true } : undefined)
         else root.restoreAccountRegistry()
         root.refreshRecipientContacts()

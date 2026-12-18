@@ -101,6 +101,9 @@
     "calendar.saveInvitation",
     "calendar.reminders",
     "calendar.verify",
+    "calendar.watch",
+    "calendar.unwatch",
+    "hooks.run",
     "auth.form",
     "auth.begin",
     "auth.poll",
@@ -1767,6 +1770,9 @@
   "unreleased": {
     "methods": [
       "calendar.verify",
+      "calendar.watch",
+      "calendar.unwatch",
+      "hooks.run",
       "contacts.google",
       "mail.locate",
       "mail.place"
