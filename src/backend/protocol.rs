@@ -85,6 +85,13 @@ async fn process_frames(
     let mut outbox_notifications = session.outbox.subscribe();
     let mut gmail_notifications = session.gmail.subscribe();
     let mut calendar_notifications = session.calendar_watch.subscribe();
+    #[cfg(all(feature = "agent", unix))]
+    let mut agent_notifications = {
+        session.agent_job_updates.start();
+        session.agent_job_updates.subscribe()
+    };
+    #[cfg(not(all(feature = "agent", unix)))]
+    let mut agent_notifications = tokio::sync::broadcast::channel::<serde_json::Value>(1).1;
     let scheduler = schedule(receiver, responses.clone(), |frame| async move {
         super::rpc::handle(&frame.bytes, session, frame.deadline)
             .await
@@ -95,6 +102,12 @@ async fn process_frames(
         tokio::select! {
             result = &mut scheduler => break result,
             event = outbox_notifications.recv() => {
+                if let Ok(event) = event
+                    && responses.send(event).await.is_err() {
+                    break Err(io::Error::other("output closed"));
+                }
+            }
+            event = agent_notifications.recv() => {
                 if let Ok(event) = event
                     && responses.send(event).await.is_err() {
                     break Err(io::Error::other("output closed"));
@@ -124,6 +137,8 @@ async fn process_frames(
     // No watch can write after the accepted requests drain or after quit.
     session.mail.shutdown().await;
     session.calendar_watch.shutdown().await;
+    #[cfg(all(feature = "agent", unix))]
+    session.agent_job_updates.shutdown();
     session.gmail.shutdown();
     let outbox_result = session.outbox.shutdown().await;
     let cache_result = session.queries.shutdown().await;

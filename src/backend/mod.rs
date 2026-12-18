@@ -17,6 +17,8 @@ pub struct Session {
     pub(crate) gmail: std::sync::Arc<crate::providers::gmail::Session>,
     mail: crate::sync::Sync,
     calendar_watch: crate::calendar::watch::CalendarWatch,
+    #[cfg(all(feature = "agent", unix))]
+    pub(crate) agent_job_updates: crate::agent::job_updates::AgentJobUpdates,
     auth: crate::auth::Session,
     jmap: std::sync::Arc<crate::providers::jmap::Session>,
     outbox: crate::outbox::Outbox,
@@ -45,6 +47,8 @@ impl Default for Session {
             upload_jobs: tokio::sync::Semaphore::new(2),
             mail: crate::sync::Sync::new(gmail.clone(), jmap.clone(), queries.clone()),
             calendar_watch: crate::calendar::watch::CalendarWatch::new(gmail.clone()),
+            #[cfg(all(feature = "agent", unix))]
+            agent_job_updates: crate::agent::job_updates::AgentJobUpdates::new(),
             gmail,
             auth: Default::default(),
             jmap,

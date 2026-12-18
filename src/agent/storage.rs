@@ -360,6 +360,8 @@ impl Store {
         })();
         if result.is_err() {
             unsafe { libc::unlinkat(dir.as_raw_fd(), temp.as_ptr(), 0) };
+        } else if matches!(name, "job.json" | "display.json") {
+            super::job_updates::announce(&self.path, id);
         }
         result
     }
