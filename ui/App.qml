@@ -631,19 +631,9 @@ Item {
     return true
   }
 
-  // Moving the cursor has to bring the row with it. The list is a Column in a
-  // Flickable rather than a ListView — the panel already owns a scroller — so
-  // there is no positionViewAtIndex and this has to be said out loud.
-  //
-  // Called only for keyboard movement. Pointer hover stays local to the row,
-  // and a programmatic selection does not scroll the list under the pointer.
   function revealCursorRow() {
-    if (!listFlick.visible) return
-    var bounds = list.boundsFor(cursorId)
-    if (!bounds) return
-    listFlick.contentY = Model.contentYToReveal(listFlick.contentY,
-      listFlick.height, list.y + bounds.y, bounds.height,
-      listFlick.contentHeight, Style.space(8))
+    if (!list.visible) return
+    list.revealRow(cursorId)
   }
 
   // Keyboard selection is explicit reading, with the same cache, network and
@@ -1928,26 +1918,10 @@ Item {
           // The scroller fills the column so its bar sits on the column edge;
           // the breathing room is padding on the content, not a margin on the
           // viewport, which would push the bar inward with it.
-          Flickable {
-            id: listFlick
-
-            WheelScroller { view: listFlick }
-            anchors.fill: parent
-            contentWidth: width
-            contentHeight: list.implicitHeight + Style.space(12)
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
             MessageList {
               id: list
-              scroller: listFlick
-              // Match the sidebar's first row inset below the header.
-              y: Style.space(6)
-              // Full width, so selected and hovered rows meet the splitter.
-              // Text and action breathing room belongs inside MessageRow;
-              // shrinking the whole list leaves a conspicuous dead strip.
-              width: listFlick.width
+              WheelScroller { view: list }
+              anchors.fill: parent
               service: root.service
               textColor: root.foreground
               accentColor: root.accent
@@ -1971,7 +1945,6 @@ Item {
                 rowMenu.openAt(id, sceneX, sceneY, ids)
               }
             }
-          }
 
         }
 

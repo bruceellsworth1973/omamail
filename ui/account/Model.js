@@ -1255,12 +1255,27 @@ function withRowsInOrder(list, rows, order) {
   return out
 }
 
-function indexById(list, id) {
-  var source = Array.isArray(list) ? list : []
+var rowPositionsByList = new WeakMap()
+
+function rowPositions(source) {
+  var cached = rowPositionsByList.get(source)
+  if (cached && cached.length === source.length) return cached.positions
+  var positions = new Map()
   for (var i = 0; i < source.length; i++) {
-    if (source[i] && source[i].id === id) return i
+    if (source[i] && !positions.has(source[i].id)) positions.set(source[i].id, i)
   }
-  return -1
+  rowPositionsByList.set(source, { length: source.length, positions: positions })
+  return positions
+}
+
+function indexById(list, id) {
+  if (!Array.isArray(list)) return -1
+  var at = rowPositions(list).get(id)
+  if (at === undefined) return -1
+  if (list[at] && list[at].id === id) return at
+  rowPositionsByList.delete(list)
+  at = rowPositions(list).get(id)
+  return at !== undefined && list[at] && list[at].id === id ? at : -1
 }
 
 function messageById(primary, fallback, id) {
