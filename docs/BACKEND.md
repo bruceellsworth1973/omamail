@@ -453,6 +453,8 @@ or control the GUI session's in-memory watches.
 
 The first check of a source only records its marker. A provider that expires a marker (HTTP 410) counts as a change and the next check records a new one. Changed sources are published as one `calendar.changed {sources}` notification per interval; a source whose check fails is published once as `calendar.watchFailed {failures: [{sourceId, error}]}`, and again only when its error changes. `Service.qml` registers every enabled or reminder-enabled source when the source list changes and checks every 10 seconds (the interval is the implementer's choice). On `calendar.changed` it refreshes the bar preview, the reminder window and the window's visible range, and once the bar preview's cache is saved it runs the `calendar-changed` hooks. A one-shot timer at local midnight moves the bar preview and reminder window to the new day.
 
+`calendar.reminders` with `operation: "poll"` answers the reminders due now and `nextDue`, the earliest later moment a candidate or snoozed reminder falls due (null when none). `CalendarReminders.qml` polls when its events finish loading, after a snooze or dismiss is saved, and at `nextDue` by a one-shot timer.
+
 ## Hooks
 
 `hooks.run {event}` starts every executable file in `$XDG_CONFIG_HOME/omamail/hooks/`, in name order, each with the event name as its only argument and stdin and stdout closed, and answers `{started}` with their paths without waiting for them. The event is `calendar-changed`. A hook that cannot start or exits unsuccessfully is logged to the backend's stderr with its path, event and status.

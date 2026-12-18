@@ -26,6 +26,8 @@ QtObject {
     return records.some(function(record) { return record.key === key && record.noticeId === noticeId })
   }
 
+  signal actionSaved()
+
   function action(key, operation, noticeId) {
     if (operation !== "snooze" && operation !== "dismiss" && operation !== "failed") return false
     if (noticeId !== undefined && !current(key, noticeId)) return false
@@ -36,6 +38,7 @@ QtObject {
       now: Date.now(), minutes: service.calendarSnoozeMinutes }, function(result, error) {
       root.pendingKeys = root.pendingKeys.filter(function(value) { return value !== key })
       if (error) { root.lastError = "Could not save the reminder action. Try again."; return }
+      root.actionSaved()
       root.records = root.records.filter(function(record) {
         return record.key !== key || (noticeId !== undefined && record.noticeId !== noticeId)
       })
