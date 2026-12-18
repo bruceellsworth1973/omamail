@@ -4,6 +4,7 @@
 // This plugin-owned interface shares only detached preview data and the three
 // operations already offered by the bar. It never stores a service object.
 var active = null
+var bridgeListeners = []
 
 function text(value) {
   return typeof value === "string" ? value.slice(0, 4096) : ""
@@ -79,10 +80,29 @@ function publish(readSnapshot, applySettings, refresh, refreshCalendarPreview) {
     refreshCalendarPreview: function() { if (active === api) refreshCalendarPreview() }
   })
   active = api
+  announceChange(api)
   return api
 }
 
 function current() { return active }
 
+function subscribe(listener) {
+  bridgeListeners = bridgeListeners.concat([listener])
+  return function() {
+    bridgeListeners = bridgeListeners.filter(function(entry) { return entry !== listener })
+  }
+}
+
+function announceChange(api) {
+  if (api !== active) return
+  var listeners = bridgeListeners
+  for (var i = 0; i < listeners.length; i++) listeners[i]()
+}
+
 // Retiring services must not clear a replacement registered during hot reload.
-function clear(api) { if (active === api) active = null }
+function clear(api) {
+  if (active !== api) return
+  active = null
+  var listeners = bridgeListeners
+  for (var i = 0; i < listeners.length; i++) listeners[i]()
+}

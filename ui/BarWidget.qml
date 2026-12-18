@@ -58,15 +58,19 @@ BarWidget {
     }
   }
 
-  // JS library registration is not a QML property. A small poll discovers
-  // service startup/replacement and reads only three mail rows and two events.
-  Timer {
-    interval: 1000
-    running: !root.directService
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: root.syncBridge()
+  property var bridgeUnsubscribe: null
+
+  function followBridge() {
+    if (root.directService || root.bridgeUnsubscribe) return
+    root.bridgeUnsubscribe = BarBridge.subscribe(root.syncBridge)
+    root.syncBridge()
   }
+
+  onDirectServiceChanged: {
+    if (!root.directService) root.followBridge()
+    else if (root.bridgeUnsubscribe) { root.bridgeUnsubscribe(); root.bridgeUnsubscribe = null }
+  }
+  Component.onDestruction: if (root.bridgeUnsubscribe) root.bridgeUnsubscribe()
 
   // `barForeground` belongs to qs.Ui.Panel, not to BarWidget: reading it here
   // yields undefined, and assigning undefined to a colour leaves the icon
@@ -97,6 +101,7 @@ BarWidget {
       root.gmail.refreshCalendarPreview()
   }
   Component.onCompleted: {
+    root.followBridge()
     syncBridge()
     pushSettings()
   }

@@ -1720,6 +1720,7 @@ Item {
 
   property bool windowOpen: false
   onWindowOpenChanged: {
+    announceBarChange()
     applyLiveHosts()
     if (windowOpen) restoreWindow = false
     saveWindowPrefs()
@@ -3054,4 +3055,12 @@ Item {
 
   property var barBridge: null
   Component.onDestruction: BarBridge.clear(barBridge)
+  function announceBarChange() { if (barBridge) BarBridge.announceChange(barBridge) }
+  onReadyChanged: announceBarChange()
+  onShowBarIconChanged: announceBarChange()
+  onUnreadTotalChanged: announceBarChange()
+  onBarTooltipChanged: announceBarChange()
+  onContentDirectionChanged: announceBarChange()
+  onBarMessagesChanged: announceBarChange()
+  onBarEventsChanged: announceBarChange()
 }
