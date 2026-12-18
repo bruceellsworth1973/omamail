@@ -227,38 +227,20 @@ async fn google_changes(
     token: &str,
     previous: Option<String>,
 ) -> Result<ChangeMarker, &'static str> {
-    let listing = prepare(&listing_params(source))?;
-    let mut changed = false;
-    let mut page_token: Option<String> = None;
-    for _ in 0..CHANGE_PAGE_LIMIT {
-        let mut request = listing.clone();
-        request.operation = "changes".into();
-        request.url.set_query(None);
-        {
-            let mut query = request.url.query_pairs_mut();
-            query.extend_pairs([
-                ("maxResults", "2500"),
-                ("fields", "nextPageToken,nextSyncToken,items(id)"),
-            ]);
-            if let Some(sync_token) = &previous {
-                query.append_pair("syncToken", sync_token);
-            }
-            if let Some(page) = &page_token {
-                query.append_pair("pageToken", page);
-            }
-        }
-        let page = response_document(&execute(client()?, request, Some(token), None).await?)?;
-        if previous.is_some() && page["items"].as_array().is_some_and(|items| !items.is_empty()) {
-            changed = true;
-        }
-        if let Some(next) = bounded_marker(&page["nextPageToken"]) {
-            page_token = Some(next);
-            continue;
-        }
-        let marker = bounded_marker(&page["nextSyncToken"]).ok_or("calendar_invalid_response")?;
-        return Ok(ChangeMarker { marker, changed });
-    }
-    Err("calendar_too_many_pages")
+    let mut request = prepare(&listing_params(source))?;
+    request.operation = "changes".into();
+    request.url.set_query(None);
+    request.url.query_pairs_mut().extend_pairs([
+        ("maxResults", "1"),
+        ("showDeleted", "true"),
+        ("fields", "updated"),
+    ]);
+    let collection = response_document(&execute(client()?, request, Some(token), None).await?)?;
+    let marker = bounded_marker(&collection["updated"]).ok_or("calendar_invalid_response")?;
+    Ok(ChangeMarker {
+        changed: previous.is_some_and(|known| known != marker),
+        marker,
+    })
 }
 
 fn graph_delta_link(raw: &str) -> Result<Url, &'static str> {
