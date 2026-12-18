@@ -176,6 +176,17 @@ Item {
   readonly property real toolbarFontSize: Style.font.body
   readonly property real toolbarControlHeight: Style.spacing.controlHeight
   readonly property var monthSpans: Calendar.monthSpanLayout(controller ? controller.events : [], days)
+  readonly property var dayEventIndex: Calendar.eventsByDay(controller ? controller.events : [], days)
+  readonly property var spanSegmentsByWeek: {
+    var byWeek = []
+    var segments = monthSpans.segments || []
+    for (var i = 0; i < segments.length; i++) {
+      var week = segments[i].week
+      if (!byWeek[week]) byWeek[week] = []
+      byWeek[week].push(segments[i])
+    }
+    return byWeek
+  }
   readonly property var days: Calendar.monthGridDays(
     visibleMonth.getFullYear(), visibleMonth.getMonth(), 1)
   readonly property var weekDays: Calendar.weekDays(visibleWeek.getTime(), 1)
@@ -803,13 +814,12 @@ Item {
           objectName: "calendar-month-day-" + modelData.isoDate
           required property var modelData
           required property int index
-          readonly property var dayEvents: Calendar.eventsOnDay(
-             root.controller ? root.controller.events : [], modelData).filter(function(event) {
+          readonly property var dayEvents: (root.dayEventIndex[modelData.isoDate] || []).filter(function(event) {
                return !Calendar.spansMultipleDays(event)
              })
           readonly property int week: Math.floor(index / 7)
-          readonly property int hiddenSpans: root.monthSpans.segments.filter(function(segment) {
-            return segment.week === dayCell.week && segment.lane >= monthGrid.visibleLanes(dayCell.week)
+          readonly property int hiddenSpans: (root.spanSegmentsByWeek[dayCell.week] || []).filter(function(segment) {
+            return segment.lane >= monthGrid.visibleLanes(dayCell.week)
               && segment.startColumn <= dayCell.index % 7 && segment.endColumn >= dayCell.index % 7
           }).length
           readonly property int overflowCount: hiddenSpans + Math.max(0, dayEvents.length - eventLimit)
@@ -1200,7 +1210,7 @@ Item {
     property Item dayCell: null
     property bool opened: false
     readonly property real padding: Style.space(10)
-    readonly property var events: dayCell ? Calendar.eventsOnDay(root.controller ? root.controller.events : [], dayCell.modelData) : []
+    readonly property var events: dayCell ? root.dayEventIndex[dayCell.modelData.isoDate] || [] : []
     function open() { opened = true }
     function close() {
       if (!opened) return

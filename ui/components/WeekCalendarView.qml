@@ -28,6 +28,19 @@ Item {
   signal eventActivated(var event)
   property var dragPreview: null
   property var pendingGesture: null
+  readonly property var gestureAdjustedEvents: {
+    var events = controller ? controller.events : []
+    if (!pendingGesture) return events
+    return events.map(function(event) {
+      if (Calendar.eventKey(event) !== pendingGesture.key) return event
+      var moved = {}
+      for (var key in event) moved[key] = event[key]
+      moved.start = { ms: pendingGesture.start }
+      moved.end = { ms: pendingGesture.end }
+      return moved
+    })
+  }
+  readonly property var dayEventIndex: Calendar.eventsByDay(gestureAdjustedEvents, days)
   onControllerChanged: pendingGesture = null
   Connections {
     target: root.controller
@@ -462,15 +475,7 @@ Item {
           delegate: Item {
             id: dayColumn
             required property var modelData
-            readonly property var dayEvents: Calendar.eventsOnDay(
-              (root.controller ? root.controller.events : []).map(function(event) {
-                if (!root.pendingGesture || Calendar.eventKey(event) !== root.pendingGesture.key) return event
-                var moved = {}
-                for (var key in event) moved[key] = event[key]
-                moved.start = { ms: root.pendingGesture.start }
-                moved.end = { ms: root.pendingGesture.end }
-                return moved
-              }), modelData)
+            readonly property var dayEvents: root.dayEventIndex[modelData.isoDate] || []
             readonly property var positionedEvents: Calendar.dayLanes(dayEvents, modelData, timeline.hourHeight)
             width: (timeline.width - root.timeRailWidth) / Math.max(1, root.days.length)
             height: parent.height
