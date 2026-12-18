@@ -30,7 +30,7 @@ function notification(line) {
 
 function notificationValue(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)
-      || value.jsonrpc !== "2.0" || ["mail.updated", "accounts.changed", "outbox.changed", "gmail.settled", "calendar.changed", "calendar.watchFailed", "agent.jobsChanged"].indexOf(value.method) < 0
+      || value.jsonrpc !== "2.0" || ["mail.updated", "accounts.changed", "outbox.changed", "gmail.settled", "calendar.changed", "calendar.watchFailed", "calendar.listChanged", "agent.jobsChanged"].indexOf(value.method) < 0
       || Object.prototype.hasOwnProperty.call(value, "id")
       || !value.params || typeof value.params !== "object" || Array.isArray(value.params)
       || Object.keys(value).some(function(key) { return ["jsonrpc", "method", "params"].indexOf(key) < 0 })) return null
@@ -50,6 +50,9 @@ function notificationValue(value) {
           || value.params.failures.some(function(failure) {
             return !failure || typeof failure.sourceId !== "string" || typeof failure.error !== "string"
           }))) return null
+  if (value.method === "calendar.listChanged"
+      && (Object.keys(value.params).length !== 1 || !Array.isArray(value.params.accountIds)
+          || value.params.accountIds.some(function(id) { return typeof id !== "string" }))) return null
   if (value.method === "agent.jobsChanged"
       && (Object.keys(value.params).length !== 1 || !Array.isArray(value.params.ids)
           || value.params.ids.some(function(id) { return typeof id !== "string" }))) return null
