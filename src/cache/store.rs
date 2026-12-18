@@ -63,11 +63,10 @@ pub(super) fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value
         return put_calendar_range(root, &name, params);
     }
     if method == "cache.calendarRead"
-        && let Some(dir) = directories(root, &["omamail"], false)?
         && let Some(resident) = RESIDENT_CALENDAR_STORES
             .lock()
             .map_err(|_| "cache_unavailable")?
-            .get(&dir_key(&dir, &name))
+            .get(&dir_key(root, &name))
     {
         return Ok(resident.clone());
     }
@@ -95,11 +94,11 @@ pub(super) fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value
 static RESIDENT_CALENDAR_STORES: std::sync::LazyLock<Mutex<std::collections::HashMap<PathBuf, Value>>> =
     std::sync::LazyLock::new(Mutex::default);
 
-fn dir_key(dir: &Path, name: &str) -> PathBuf {
-    dir.join(name)
+fn dir_key(root: &Path, name: &str) -> PathBuf {
+    root.join("omamail").join(name)
 }
 
-fn read_normalized(dir: &Path, name: &str, normalize: fn(&Value) -> Value) -> Result<Value> {
+fn read_normalized(dir: &File, name: &str, normalize: fn(&Value) -> Value) -> Result<Value> {
     let empty = normalize(&Value::Null);
     let Some(mut file) = regular(dir, name, false)? else {
         return Ok(empty);
@@ -140,7 +139,7 @@ fn put_calendar_range(root: &Path, name: &str, params: &Value) -> Result<Value> 
         _ => return Err("cache_invalid_input"),
     };
     let dir = directories(root, &["omamail"], true)?.ok_or("cache_unavailable")?;
-    let key = dir_key(&dir, name);
+    let key = dir_key(root, name);
     let mut resident = RESIDENT_CALENDAR_STORES
         .lock()
         .map_err(|_| "cache_unavailable")?;
