@@ -40,7 +40,7 @@ Item {
     if (wanted === "") return
     requested = wanted
     var data = String(prepared || "")
-    refused = !Html.isRasterDataImage(data)
+    refused = !Html.isPreparedImage(data)
     source = refused ? "" : data
     sheet.open()
   }

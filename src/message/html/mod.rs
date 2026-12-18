@@ -264,7 +264,7 @@ impl<'a> Images<'a> {
             .get("remoteImageData")
             .and_then(|m| m.get(source))
             .and_then(Value::as_str)
-            .filter(|s| raster(s))
+            .filter(|s| raster(s) || crate::public_http::image_files::is_stored(s))
             .unwrap_or("")
             .into()
     }

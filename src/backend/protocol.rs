@@ -22,6 +22,7 @@ struct Frame {
 /// Pipes retain dedicated blocking readers/writers; networking runs as bounded
 /// async futures, so a slow request does not occupy a network worker thread.
 pub fn serve(input: impl BufRead, mut output: impl Write + Send) -> io::Result<()> {
+    crate::public_http::image_files::clear();
     let runtime = super::runtime()?;
     let session = super::Session::default();
     let (sender, receiver) = mpsc::channel::<Frame>(16);

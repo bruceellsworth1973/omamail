@@ -741,6 +741,11 @@ function bytesStartWith(bytes, expected) {
   return true
 }
 
+function isPreparedImage(value) {
+  return isRasterDataImage(value)
+    || /^file:\/\/\/[A-Za-z0-9._~\/%-]+\/omamail\/images\/[0-9a-f]{64}\.(png|jpg|gif|webp|bmp)$/.test(String(value || ""))
+}
+
 function isRasterDataImage(value) {
   var match = String(value || "").match(
     /^data:image\/(png|jpe?g|gif|webp|bmp);base64,([A-Za-z0-9+/]*={0,2})$/i)

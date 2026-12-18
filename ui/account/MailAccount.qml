@@ -1652,7 +1652,7 @@ Item {
     backend.call("public.image", {url:source}, function(result, error) {
       if (serial !== root.imageFetchSerial) return
       var data = result && !error ? String(result.data || "") : ""
-      if (!Html.isRasterDataImage(data)) data = ""
+      if (!Html.isPreparedImage(data)) data = ""
       if (data !== "") {
         var prepared = ({})
         for (var key in root.remoteImageData) prepared[key] = root.remoteImageData[key]
@@ -1677,7 +1677,7 @@ Item {
       return
     }
     if (remoteImageData && Object.prototype.hasOwnProperty.call(remoteImageData, wanted)
-      && Html.isRasterDataImage(String(remoteImageData[wanted] || ""))) {
+      && Html.isPreparedImage(String(remoteImageData[wanted] || ""))) {
       done(String(remoteImageData[wanted]))
       return
     }
@@ -1692,7 +1692,7 @@ Item {
     backend.call("public.image", {url:wanted}, function(result, error) {
       if (account !== root.accountId || selection !== root.selectedId || detail !== root.detailSerial) return
       var data = result && !error ? String(result.data || "") : ""
-      done(Html.isRasterDataImage(data) ? data : "")
+      done(Html.isPreparedImage(data) ? data : "")
     })
   }
 

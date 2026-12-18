@@ -13,6 +13,7 @@ use std::{
 };
 
 mod downscale;
+pub mod image_files;
 
 const DEADLINE: Duration = Duration::from_secs(20);
 const MAX_IMAGE: usize = 5 * 1024 * 1024;
