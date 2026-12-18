@@ -38,7 +38,7 @@ Item {
       callback(mailService.nextResult, mailService.nextError)
     } })
     property bool unifiedCalendarView: false
-    property var accountSummaries: [
+    property var accountDirectory: [
       { id: "imap:work@example.com", email: "work@example.com",
         provider: "imap", signedIn: true },
       { id: "one@gmail.com", email: "one@gmail.com",
@@ -81,7 +81,7 @@ Item {
     SignalSpy { id: discoverySpy; target: controller; signalName: "discoveryFinished" }
     SignalSpy { id: savedSpy; target: controller; signalName: "calendarSaved" }
 
-    property var originalSummaries: JSON.parse(JSON.stringify(mailService.accountSummaries))
+    property var originalSummaries: JSON.parse(JSON.stringify(mailService.accountDirectory))
 
     function test_the_week_view_can_watch_what_it_follows() {
       compare(typeof controller.pendingRangeStart, "number")
@@ -241,7 +241,7 @@ Item {
       // Reset here rather than at the end of each case: a failed compare aborts
       // the function, so a restore on its last line does not run and one real
       // failure becomes a cascade that hides it.
-      mailService.accountSummaries = JSON.parse(JSON.stringify(originalSummaries))
+      mailService.accountDirectory = JSON.parse(JSON.stringify(originalSummaries))
       mailService.requests = []
       mailService.nextResult = ({ body: "{}", status: 200 })
       mailService.nextError = null
@@ -254,7 +254,7 @@ Item {
       mailService.backend.ready = false
       mailService.backend.apiVersion = 10
       savedSpy.clear()
-      mailService.accountSummaries = [
+      mailService.accountDirectory = [
         { id: "imap:work@example.com", email: "work@example.com",
           provider: "imap", signedIn: true },
         { id: "one@gmail.com", email: "one@gmail.com",
@@ -297,7 +297,7 @@ Item {
 
     function test_discovery_persists_through_platform_settings(data) {
       var before = JSON.stringify(controller.sourceList)
-      mailService.accountSummaries = [{id:"outlook:work@example.com",
+      mailService.accountDirectory = [{id:"outlook:work@example.com",
         calendarProvider:"microsoft", signedIn:true}]
       mailService.backend.ready = true
       verify(controller.discoverAccountCalendars("outlook:work@example.com"))
@@ -351,7 +351,7 @@ Item {
       verify(mailService.requests[0].params.password === undefined)
       verify(mailService.requests[0].params.credentials === undefined)
 
-      mailService.accountSummaries = [{ id: "imap:person@icloud.com",
+      mailService.accountDirectory = [{ id: "imap:person@icloud.com",
         email: "person@icloud.com", provider: "imap", calendarProvider: "icloud",
         signedIn: true }]
       mailService.backend.ready = true
@@ -369,7 +369,7 @@ Item {
       compare(controller.discoveryError, "Sign in to this mailbox again")
 
       verify(controller.discoverAccountCalendars("imap:person@icloud.com"))
-      mailService.accountSummaries = []
+      mailService.accountDirectory = []
       mailService.discoveryCallback({ provider: "icloud",
         accountId: "imap:person@icloud.com", calendars: [] }, null)
       compare(controller.savingSource, false)
@@ -391,7 +391,7 @@ Item {
     }
 
     function test_discovery_on_an_old_backend_makes_no_request_or_settings_write() {
-      mailService.accountSummaries = [{ id: "imap:person@icloud.com",
+      mailService.accountDirectory = [{ id: "imap:person@icloud.com",
         calendarProvider: "icloud", signedIn: true }]
       mailService.backend.ready = true
       mailService.backendCanDiscoverCalendars = false
@@ -463,7 +463,7 @@ Item {
     }
 
     function test_a_calendar_error_names_a_discovered_calendar_with_its_mailbox() {
-      mailService.accountSummaries = [
+      mailService.accountDirectory = [
         { id: "outlook:me@contoso.com", email: "me@contoso.com", provider: "outlook", signedIn: true },
         { id: "outlook:other@contoso.com", email: "other@contoso.com", provider: "outlook", signedIn: true }
       ]
@@ -785,9 +785,9 @@ Item {
     // Google and Microsoft calendars arrive with their account's sign-in,
     // after a view that was already open asked for its range.
     function test_a_calendar_arriving_with_a_sign_in_reloads_the_range() {
-      var summaries = JSON.parse(JSON.stringify(mailService.accountSummaries))
+      var summaries = JSON.parse(JSON.stringify(mailService.accountDirectory))
       summaries[1].signedIn = false
-      mailService.accountSummaries = summaries
+      mailService.accountDirectory = summaries
       controller.accountId = "one@gmail.com"
       var cache = null
       for (var i = 0; i < controller.children.length; i++) {
@@ -797,11 +797,11 @@ Item {
       cache.loaded = true
       controller.refresh(1000, 2000)
       mailService.requests = []
-      mailService.accountSummaries = JSON.parse(JSON.stringify(summaries))
+      mailService.accountDirectory = JSON.parse(JSON.stringify(summaries))
       compare(mailService.requests.length, 0, "a poll that changes nothing asks nothing")
       summaries = JSON.parse(JSON.stringify(summaries))
       summaries[1].signedIn = true
-      mailService.accountSummaries = summaries
+      mailService.accountDirectory = summaries
       var asked = mailService.requests.map(function(r) { return r.params.source.id })
       verify(asked.indexOf("google:one@gmail.com") >= 0, "asked " + JSON.stringify(asked))
       compare(mailService.requests[0].params.start, new Date(1000).toISOString())

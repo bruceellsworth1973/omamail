@@ -20,7 +20,7 @@ Item {
     property bool alwaysShowImages: false
     property bool alwaysRenderHeavyMessages: false
     property int undoSendSeconds: 10
-    property var accountSummaries: [
+    property var accountDirectory: [
       { id: "imap:work@example.com", email: "work@example.com", provider: "imap", signedIn: true }
     ]
     property bool backendCanDiscoverCalendars: true

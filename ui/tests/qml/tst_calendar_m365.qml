@@ -23,7 +23,7 @@ Item {
       callback(answer.result, answer.error)
     } })
     property bool unifiedCalendarView: false
-    property var accountSummaries: []
+    property var accountDirectory: []
   }
 
   Omamail.CalendarController {
@@ -51,7 +51,7 @@ Item {
     function init() {
       mailService.requests = []
       mailService.answers = ({})
-      mailService.accountSummaries = [
+      mailService.accountDirectory = [
         { id: accountId, email: "jane@corp.example.test", provider: "m365", calendarProvider: "microsoft", signedIn: true },
         { id: "outlook:me@example.org", email: "me@example.org", provider: "outlook", calendarProvider: "microsoft",
           signedIn: true }]
@@ -77,9 +77,9 @@ Item {
       compare(mine()[0].readOnly, false)
       compare(mine()[0].enabled, true)
       compare(controller.discoverableAccount(accountId), true, "its other calendars can be found")
-      var summaries = JSON.parse(JSON.stringify(mailService.accountSummaries))
+      var summaries = JSON.parse(JSON.stringify(mailService.accountDirectory))
       summaries[0].signedIn = false
-      mailService.accountSummaries = summaries
+      mailService.accountDirectory = summaries
       compare(mine().length, 0)
       compare(controller.discoverableAccount(accountId), false)
     }

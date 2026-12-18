@@ -1380,6 +1380,7 @@ Item {
   // Instantiator.objectAt is not a property, so accountSummaries and
   // senderSources read this. It moves when a host is built and in recount().
   property int hostsEpoch: 0
+  property int hostsBuiltEpoch: 0
 
   function recount() {
     var total = 0
@@ -1429,6 +1430,24 @@ Item {
         senderName: String(accounts[i].senderName || ""),
         signature: String(accounts[i].signature || ""),
         signatureHtml: String(accounts[i].signatureHtml || "")
+      })
+    }
+    return out
+  }
+
+  readonly property var accountDirectory: {
+    var _epoch = hostsBuiltEpoch
+    var out = []
+    var accounts = accountList ? accountList.accounts : []
+    for (var i = 0; i < accounts.length; i++) {
+      var host = accountHosts.objectAt(i)
+      out.push({
+        id: accounts[i].id,
+        email: accounts[i].email,
+        provider: accounts[i].provider,
+        calendarProvider: Accounts.calendarProvider(accounts[i]),
+        label: Accounts.label(accounts[i]),
+        signedIn: host ? host.ready : false
       })
     }
     return out
@@ -1740,7 +1759,7 @@ Item {
   // Every address a new message may be sent as, across signed-in mailboxes.
   // Compose reads this and hides the ones that do not belong on a reply.
   readonly property var senderSources: {
-    var _epoch = hostsEpoch
+    var _epoch = hostsBuiltEpoch
     var mailboxes = []
     var accounts = accountList ? accountList.accounts : []
     var i
@@ -2757,7 +2776,7 @@ Item {
   Instantiator {
     id: accountHosts
     model: root.accountCount
-    onObjectAdded: root.hostsEpoch++
+    onObjectAdded: { root.hostsEpoch++; root.hostsBuiltEpoch++ }
 
     delegate: MailAccount {
       platform: root
