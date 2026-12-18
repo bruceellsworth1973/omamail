@@ -59,7 +59,19 @@ pub(super) fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value
         format!("{}.json", account_name(field(params, "accountId")?)?)
     };
     let _lock = OPERATIONS.lock().map_err(|_| "cache_unavailable")?;
-    let writing = matches!(method, "cache.storePut" | "cache.calendarPut");
+    if method == "cache.calendarPut" {
+        return put_calendar_range(root, &name, params);
+    }
+    if method == "cache.calendarRead"
+        && let Some(dir) = directories(root, &["omamail"], false)?
+        && let Some(resident) = RESIDENT_CALENDAR_STORES
+            .lock()
+            .map_err(|_| "cache_unavailable")?
+            .get(&dir_key(&dir, &name))
+    {
+        return Ok(resident.clone());
+    }
+    let writing = method == "cache.storePut";
     let value = normalize(&params["store"]);
     let bytes = if writing {
         let bytes = serde_json::to_vec(&value).map_err(|_| "cache_store_invalid")?;
@@ -73,27 +85,91 @@ pub(super) fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value
     let Some(dir) = directories(root, &["omamail"], writing)? else {
         return Ok(empty());
     };
-    let existing = regular(&dir, &name, false)?;
     if !writing {
-        let Some(mut file) = existing else {
-            return Ok(empty());
-        };
-        if file.metadata().map_err(|_| "cache_unavailable")?.len() > MAX_STORE as u64 {
-            return Ok(empty());
-        }
-        let mut bytes = Vec::new();
-        (&mut file)
-            .take(MAX_STORE as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "cache_unavailable")?;
-        if bytes.len() > MAX_STORE {
-            return Ok(empty());
-        }
-        return Ok(serde_json::from_slice(&bytes)
-            .map(|v| normalize(&v))
-            .unwrap_or_else(|_| empty()));
+        return read_normalized(&dir, &name, normalize);
     }
     atomic_replace(&dir, &name, &bytes)?;
+    Ok(json!({"stored":true}))
+}
+
+static RESIDENT_CALENDAR_STORES: std::sync::LazyLock<Mutex<std::collections::HashMap<PathBuf, Value>>> =
+    std::sync::LazyLock::new(Mutex::default);
+
+fn dir_key(dir: &Path, name: &str) -> PathBuf {
+    dir.join(name)
+}
+
+fn read_normalized(dir: &Path, name: &str, normalize: fn(&Value) -> Value) -> Result<Value> {
+    let empty = normalize(&Value::Null);
+    let Some(mut file) = regular(dir, name, false)? else {
+        return Ok(empty);
+    };
+    if file.metadata().map_err(|_| "cache_unavailable")?.len() > MAX_STORE as u64 {
+        return Ok(empty);
+    }
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take(MAX_STORE as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "cache_unavailable")?;
+    if bytes.len() > MAX_STORE {
+        return Ok(empty);
+    }
+    Ok(serde_json::from_slice(&bytes)
+        .map(|v| normalize(&v))
+        .unwrap_or(empty))
+}
+
+fn bounded_scope(value: &Value) -> Result<String> {
+    let scope = value.as_str().ok_or("cache_invalid_input")?;
+    if scope.len() > 8192 || scope.chars().any(|c| c.is_control() && c != '\n') {
+        return Err("cache_invalid_input");
+    }
+    Ok(scope.to_owned())
+}
+
+fn put_calendar_range(root: &Path, name: &str, params: &Value) -> Result<Value> {
+    let scope = bounded_scope(&params["scope"])?;
+    let start_ms = params["startMs"].as_f64().ok_or("cache_invalid_input")?.floor();
+    let end_ms = params["endMs"].as_f64().ok_or("cache_invalid_input")?.floor();
+    let fetched_at = params["at"].as_f64().ok_or("cache_invalid_input")?;
+    let events = params["events"].as_array().ok_or("cache_invalid_input")?;
+    let refreshed: Option<std::collections::HashSet<&str>> = match &params["refreshedSourceIds"] {
+        Value::Null => None,
+        Value::Array(ids) => Some(ids.iter().filter_map(Value::as_str).collect()),
+        _ => return Err("cache_invalid_input"),
+    };
+    let dir = directories(root, &["omamail"], true)?.ok_or("cache_unavailable")?;
+    let key = dir_key(&dir, name);
+    let mut resident = RESIDENT_CALENDAR_STORES
+        .lock()
+        .map_err(|_| "cache_unavailable")?;
+    let mut store = match resident.get(&key) {
+        Some(known) => known.clone(),
+        None => read_normalized(&dir, name, normalize_calendar)?,
+    };
+    let range_key = format!("{scope}\n{start_ms}:{end_ms}");
+    let mut kept: Vec<Value> = events.clone();
+    if let Some(refreshed) = &refreshed
+        && let Some(old) = store["ranges"][&range_key]["events"].as_array()
+    {
+        kept.extend(
+            old.iter()
+                .filter(|event| !refreshed.contains(event["sourceId"].as_str().unwrap_or("")))
+                .cloned(),
+        );
+    }
+    kept.truncate(2500);
+    store["ranges"][&range_key] = json!({
+        "startMs": start_ms, "endMs": end_ms, "at": fetched_at, "events": kept,
+    });
+    let store = normalize_calendar(&store);
+    let bytes = serde_json::to_vec(&store).map_err(|_| "cache_store_invalid")?;
+    if bytes.len() > MAX_STORE {
+        return Err("cache_store_too_large");
+    }
+    atomic_replace(&dir, name, &bytes)?;
+    resident.insert(key, store);
     Ok(json!({"stored":true}))
 }
 
