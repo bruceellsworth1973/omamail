@@ -447,7 +447,7 @@ or control the GUI session's in-memory watches.
 
 `calendar.watch {sources, intervalSec}` replaces the watched set with the given calendar sources (the same source objects `calendar.request` takes; `intervalSec` 5–3600) and `calendar.unwatch {}` stops it. Each interval the backend asks every source, concurrently, the provider's own change marker and nothing else:
 
-- Google: `events.list` with the calendar's `syncToken` and `fields=nextPageToken,nextSyncToken,items(id)`; any item means a change. The first check pages once through the ids to obtain the token.
+- Google: `events.list` with `maxResults=1`, `showDeleted=true` and `fields=updated`, the calendar's last modification time; a different time means a change.
 - Microsoft: the source's `calendarView/delta` link, for a window from a year back to two years ahead; any `value` entry means a change.
 - CalDAV and iCloud: a depth-0 `PROPFIND` for the collection's `DAV:sync-token` (RFC 6578); a different token means a change.
 
