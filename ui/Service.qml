@@ -1720,6 +1720,8 @@ Item {
 
   property bool calendarHooksPending: false
   property string calendarWatchKey: ""
+  property var calendarListsAdopted: ({})
+  onAccountDirectoryChanged: Qt.callLater(root.watchCalendarSources)
 
   function watchCalendarSources() {
     if (!backend || !backend.ready) return
@@ -1727,10 +1729,18 @@ Item {
       return !!source && (source.enabled !== false || source.remindersEnabled === true)
         && (source.kind === "google" || source.kind === "microsoft" || source.kind === "caldav" || source.kind === "icloud")
     })
-    var key = JSON.stringify(sources)
+    var accounts = (accountDirectory || []).filter(function(account) {
+      return sharedCalendar.discoverableAccount(account.id)
+    }).map(function(account) { return String(account.id) })
+    accounts.forEach(function(accountId) {
+      if (root.calendarListsAdopted[accountId] === true) return
+      root.calendarListsAdopted[accountId] = true
+      root.sharedCalendar.adoptAccountCalendars(accountId)
+    })
+    var key = JSON.stringify([sources, accounts])
     if (key === calendarWatchKey) return
     calendarWatchKey = key
-    backend.call("calendar.watch", { sources: sources, intervalSec: 10 }, function(result, error) {
+    backend.call("calendar.watch", { sources: sources, accounts: accounts, intervalSec: 10 }, function(result, error) {
       if (!error) return
       root.calendarWatchKey = ""
       console.warn("Calendar watch could not start: " + JSON.stringify(error))
@@ -3024,6 +3034,7 @@ Item {
       if (method === "accounts.changed" && params && params.revision !== root.accountsRevision)
         root.restoreAccountRegistry()
       else if (method === "calendar.changed") root.applyCalendarChange()
+      else if (method === "calendar.listChanged") params.accountIds.forEach(function(accountId) { root.sharedCalendar.adoptAccountCalendars(accountId) })
       else if (method === "calendar.watchFailed")
         console.warn("Calendar change check failed: " + JSON.stringify(params))
     }
@@ -3031,6 +3042,7 @@ Item {
       root.scheduleSenderIdentities()
       root.scheduleConversationProjection()
       root.calendarWatchKey = ""
+      root.calendarListsAdopted = ({})
       if (root.backend.ready) {
         Qt.callLater(root.watchCalendarSources)
         if (root.accountsSaveQueued) root.saveAccounts(root.accountsSaveQueuedAllowDrop ? { allowDrop: true } : undefined)

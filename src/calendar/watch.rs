@@ -21,6 +21,8 @@ const SYNC_TOKEN_PROPFIND: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:pr
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct WatchRequest {
     sources: Vec<Value>,
+    #[serde(default)]
+    accounts: Vec<String>,
     interval_sec: u64,
 }
 
@@ -54,7 +56,15 @@ impl CalendarWatch {
             "calendar.watch" => {
                 let request: WatchRequest =
                     serde_json::from_value(params.clone()).map_err(|_| "invalid_params")?;
-                if !(5..=3600).contains(&request.interval_sec) || request.sources.len() > 256 {
+                if !(5..=3600).contains(&request.interval_sec)
+                    || request.sources.len() > 256
+                    || request.accounts.len() > 64
+                    || request.accounts.iter().any(|account| {
+                        account.is_empty()
+                            || account.len() > 1024
+                            || account.chars().any(|c| c.is_control() || c.is_whitespace())
+                    })
+                {
                     return Err("invalid_params");
                 }
                 for source in &request.sources {
@@ -65,6 +75,7 @@ impl CalendarWatch {
                 let watcher = tokio::spawn(watch_sources(
                     self.gmail.clone(),
                     request.sources,
+                    request.accounts,
                     Duration::from_secs(request.interval_sec),
                     self.notifications.clone(),
                 ));
@@ -134,12 +145,51 @@ fn listing_params(source: &Value) -> Value {
 async fn watch_sources(
     gmail: Arc<crate::providers::gmail::Session>,
     sources: Vec<Value>,
+    accounts: Vec<String>,
     interval: Duration,
     notifications: broadcast::Sender<Value>,
 ) {
     let mut markers: HashMap<String, String> = HashMap::with_capacity(sources.len());
     let mut reported_failures: HashMap<String, &'static str> = HashMap::new();
+    let mut calendar_sets: HashMap<String, String> = HashMap::with_capacity(accounts.len());
+    let mut reported_list_failures: HashMap<String, &'static str> = HashMap::new();
     loop {
+        let listings = join_all(accounts.iter().map(|account| {
+            let gmail = gmail.clone();
+            async move {
+                let outcome = tokio::time::timeout(
+                    CHANGE_CHECK_DEADLINE,
+                    account_calendar_set(&gmail, account),
+                )
+                .await
+                .unwrap_or(Err("calendar_timeout"));
+                (account.clone(), outcome)
+            }
+        }))
+        .await;
+        let mut changed_accounts = Vec::new();
+        for (account, outcome) in listings {
+            match outcome {
+                Ok(set) => {
+                    reported_list_failures.remove(&account);
+                    if calendar_sets.insert(account.clone(), set.clone()).is_some_and(|known| known != set) {
+                        changed_accounts.push(account);
+                    }
+                }
+                Err(code) => {
+                    if reported_list_failures.insert(account.clone(), code) != Some(code) {
+                        eprintln!("omamail: calendar list check for {account} failed: {code}");
+                    }
+                }
+            }
+        }
+        if !changed_accounts.is_empty() {
+            let _ = notifications.send(json!({
+                "jsonrpc": "2.0",
+                "method": "calendar.listChanged",
+                "params": {"accountIds": changed_accounts},
+            }));
+        }
         let outcomes = join_all(sources.iter().map(|source| {
             let source_id = source["id"].as_str().unwrap_or("").to_owned();
             let previous = markers.get(&source_id).cloned();
@@ -194,6 +244,25 @@ async fn watch_sources(
         }
         tokio::time::sleep(interval).await;
     }
+}
+
+async fn account_calendar_set(
+    gmail: &crate::providers::gmail::Session,
+    account: &str,
+) -> Result<String, &'static str> {
+    let listing = if account.contains('@') && !account.contains(':') {
+        super::discover_google(account, &gmail.access_token(account).await?).await?
+    } else {
+        super::discover(&json!({"accountId": account})).await?
+    };
+    let mut ids: Vec<&str> = listing["calendars"]
+        .as_array()
+        .ok_or("calendar_invalid_response")?
+        .iter()
+        .filter_map(|calendar| calendar["sourceId"].as_str())
+        .collect();
+    ids.sort_unstable();
+    Ok(ids.join("\n"))
 }
 
 async fn source_changes(

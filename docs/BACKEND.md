@@ -445,13 +445,15 @@ or control the GUI session's in-memory watches.
 
 ## Calendar change checks
 
-`calendar.watch {sources, intervalSec}` replaces the watched set with the given calendar sources (the same source objects `calendar.request` takes; `intervalSec` 5–3600) and `calendar.unwatch {}` stops it. Each interval the backend asks every source, concurrently, the provider's own change marker and nothing else:
+`calendar.watch {sources, accounts?, intervalSec}` replaces the watched set with the given calendar sources (the same source objects `calendar.request` takes; `intervalSec` 5–3600) and the accounts whose calendar lists are watched (at most 64) and `calendar.unwatch {}` stops it. Each interval the backend asks every source, concurrently, the provider's own change marker and nothing else:
 
 - Google: `events.list` with `maxResults=1`, `showDeleted=true` and `fields=updated`, the calendar's last modification time; a different time means a change.
 - Microsoft: the source's `calendarView/delta` link, for a window from a year back to two years ahead; any `value` entry means a change.
 - CalDAV and iCloud: a depth-0 `PROPFIND` for the collection's `DAV:sync-token` (RFC 6578); a different token means a change.
 
 The first check of a source only records its marker. A provider that expires a marker (HTTP 410) counts as a change and the next check records a new one. Changed sources are published as one `calendar.changed {sources}` notification per interval; a source whose check fails is published once as `calendar.watchFailed {failures: [{sourceId, error}]}`, and again only when its error changes. `Service.qml` registers every enabled or reminder-enabled source when the source list changes and checks every 10 seconds (the interval is the implementer's choice). On `calendar.changed` it refreshes the bar preview, the reminder window and the window's visible range, and once the bar preview's cache is saved it runs the `calendar-changed` hooks. A one-shot timer at local midnight moves the bar preview and reminder window to the new day.
+
+Each interval the backend also lists every watched account's calendars (`calendar.discover`'s listing) and compares the set of source ids. The first listing only records it; a changed set is published as `calendar.listChanged {accountIds}`, and a failing listing is logged once per error. `Service.qml` watches every signed-in account whose calendars can be discovered, and the calendar controller rediscovers such an account once when watching starts and again on `calendar.listChanged`. It saves the discovery result to `calendars.json` without asking: a known calendar keeps its saved settings, a new Google calendar starts shown when Google shows it (`selected` and not `hidden`), a new calendar of another provider starts shown, and a calendar the provider no longer lists is removed. Saving the sources re-registers the watch, so the new calendars' events arrive through `calendar.changed` from then on.
 
 `calendar.reminders` with `operation: "poll"` answers the reminders due now and `nextDue`, the earliest later moment a candidate or snoozed reminder falls due (null when none). `CalendarReminders.qml` polls when its events finish loading, after a snooze or dismiss is saved, and at `nextDue` by a one-shot timer.
 

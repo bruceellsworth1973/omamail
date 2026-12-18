@@ -273,6 +273,49 @@ Item {
     return "Calendars could not be discovered"
   }
 
+  property var calendarAdoptionQueue: []
+  property bool adoptingCalendars: false
+  onSavingSourceChanged: if (!savingSource) Qt.callLater(root.adoptNextAccountCalendars)
+  onDiscoveringCalendarsChanged: if (!discoveringCalendars) Qt.callLater(root.adoptNextAccountCalendars)
+  onDiscoveryChoicesChanged: if (!discoveryChoices) Qt.callLater(root.adoptNextAccountCalendars)
+
+  function adoptAccountCalendars(accountId) {
+    var wanted = String(accountId || "")
+    if (!discoverableAccount(wanted)) return
+    if (calendarAdoptionQueue.indexOf(wanted) < 0) calendarAdoptionQueue = calendarAdoptionQueue.concat([wanted])
+    adoptNextAccountCalendars()
+  }
+
+  function adoptNextAccountCalendars() {
+    if (adoptingCalendars || savingSource || discoveringCalendars || discoveryChoices
+        || calendarAdoptionQueue.length === 0) return
+    if (!service || !service.backend || !service.backend.ready) return
+    var wanted = calendarAdoptionQueue[0]
+    calendarAdoptionQueue = calendarAdoptionQueue.slice(1)
+    if (!discoverableAccount(wanted)) { adoptNextAccountCalendars(); return }
+    adoptingCalendars = true
+    service.backend.call("calendar.discover", { accountId: wanted }, function(result, error) {
+      root.adoptingCalendars = false
+      if (error || !result || String(result.accountId || "") !== wanted || !Array.isArray(result.calendars)) {
+        console.warn("Calendars of " + wanted + " could not be discovered: " + JSON.stringify(error))
+        root.adoptNextAccountCalendars()
+        return
+      }
+      if (root.savingSource || root.discoveringCalendars || root.discoveryChoices) {
+        root.calendarAdoptionQueue = [wanted].concat(root.calendarAdoptionQueue)
+        return
+      }
+      var payload = Sources.serialize(Sources.applyDiscovery(root.sourceList, result))
+      if (payload === Sources.serialize(root.sourceList)) { root.adoptNextAccountCalendars(); return }
+      root.sourceBeingSaved = null
+      root.sourceSecret = ""
+      root.sourceWritePayload = payload
+      root.refreshAfterSourceWrite = true
+      root.savingSource = true
+      root.writeSources()
+    })
+  }
+
   function discoverAccountCalendars(accountId) {
     var wanted = String(accountId || "")
     if (discoveringCalendars || savingSource || !discoverableAccount(wanted)) return false
