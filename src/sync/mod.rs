@@ -158,9 +158,11 @@ impl Sync {
         queries: Arc<crate::cache::query::QueryCache>,
     ) -> Self {
         let warm = preload::production(gmail.clone(), jmap.clone(), queries);
+        let gmail_mailbox_states: Arc<Mutex<HashMap<String, Value>>> = Arc::default();
         let mut sync = Self::with_checker(Arc::new(move |account, query| {
             let gmail = gmail.clone();
             let jmap = jmap.clone();
+            let gmail_mailbox_states = gmail_mailbox_states.clone();
             Box::pin(async move {
                 if account.starts_with("jmap:") {
                     return jmap.check(&account).await;
@@ -207,6 +209,20 @@ impl Sync {
                     })).await?;
                     return crate::providers::hey::call("hey.list", &params).await;
                 }
+                let profile = gmail
+                    .call("gmail.profile", &json!({"accountId":account}))
+                    .await?;
+                let history_id = profile["historyId"].as_str().unwrap_or("").to_owned();
+                if !history_id.is_empty()
+                    && let Some(unchanged) = gmail_mailbox_states
+                        .lock()
+                        .map_err(|_| "session_failed")?
+                        .get(&account)
+                        .filter(|known| known["fingerprint"] == history_id.as_str())
+                        .cloned()
+                {
+                    return Ok(unchanged);
+                }
                 let (estimate, ids) = count_listed(|token| {
                     let gmail = gmail.clone();
                     let account = account.clone();
@@ -237,7 +253,17 @@ impl Sync {
                     }
                 }))
                 .await?;
-                Ok(json!({"estimate":estimate,"messages":messages}))
+                let checked = json!({
+                    "estimate":estimate,"messages":messages,
+                    "fingerprint":history_id,"mailboxState":!history_id.is_empty()
+                });
+                if !history_id.is_empty() {
+                    gmail_mailbox_states
+                        .lock()
+                        .map_err(|_| "session_failed")?
+                        .insert(account, checked.clone());
+                }
+                Ok(checked)
             })
         }));
         let inner = Arc::get_mut(&mut sync.inner).unwrap();
@@ -493,6 +519,7 @@ impl Sync {
                         Ok(value) => {
                             snapshot["estimate"] = value["estimate"].clone();
                             snapshot["messages"] = value["messages"].clone();
+                            snapshot["mailboxState"] = json!(value["mailboxState"] == true);
                             // Counts alone miss a new unread message replacing
                             // one just read elsewhere. Preserve provider state
                             // tokens, otherwise compare the returned previews.
