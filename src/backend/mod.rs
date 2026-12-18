@@ -176,7 +176,7 @@ impl Session {
             let params = params.clone();
             return tokio::task::spawn_blocking(move || {
                 if method == "model.unified" {
-                    crate::account::unified::apply(&params)
+                    crate::account::unified_resident::apply(&params)
                 } else {
                     crate::account::model::apply(&params)
                 }

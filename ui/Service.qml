@@ -1520,6 +1520,7 @@ Item {
         id: accounts[i].id,
         label: Accounts.label(accounts[i]),
         messages: host ? host.messages : [],
+        messagesRevision: host ? host.messagesRevision : 0,
         // Whether this mailbox has more to come, which is what decides where
         // the merge has to stop: a source still holding mail below its last
         // row would leave a hole in the middle of the list.
@@ -1589,6 +1590,8 @@ Item {
   property bool unifiedRequestQueued: false
   property string unifiedAccountKey: ""
   property string unifiedSnapshotError: ""
+  property var unifiedSentRevisions: ({})
+  property int unifiedMergeRevision: 0
   readonly property var unifiedMessages: unified
     ? (unifiedSnapshot.messages || []) : []
 
@@ -1602,6 +1605,7 @@ Item {
     if (!unified || key !== unifiedAccountKey) {
       unifiedSnapshot = ({})
       unifiedSnapshotError = ""
+      unifiedMergeRevision = 0
     }
     unifiedAccountKey = key
     unifiedSnapshotTimer.restart()
@@ -1612,19 +1616,40 @@ Item {
     unifiedRequestQueued = false
     unifiedRequestPending = true
     var generation = unifiedRevision
+    var sent = ({})
+    var sources = (unifiedSources || []).map(function(source) {
+      sent[source.id] = source.messagesRevision
+      var outgoing = { id: source.id, label: source.label, hasMore: source.hasMore, messagesRevision: source.messagesRevision }
+      if (root.unifiedSentRevisions[source.id] !== source.messagesRevision) outgoing.messages = source.messages
+      return outgoing
+    })
     backend.call("model.unified", {
-      sources: unifiedSources, abilities: unifiedAbilities,
-      states: unifiedStates, summaries: accountSummaries
+      sources: sources, abilities: unifiedAbilities,
+      states: unifiedStates, summaries: accountSummaries, mergeRevision: unifiedMergeRevision
     }, function(value, error) {
       if (!root) return
       root.unifiedRequestPending = false
-      if (root.unified && generation === root.unifiedRevision) {
-        if (error || !value) root.unifiedSnapshotError = "Could not combine mailboxes"
-        else {
-          var rows = value.messages || []
-          for (var i = 0; i < rows.length; i++) {
-            if (rows[i].date) rows[i].date = new Date(rows[i].date)
+      if (error || !value) {
+        root.unifiedSentRevisions = ({})
+        root.unifiedMergeRevision = 0
+        if (error && error.message === "model_source_unknown") {
+          root.unifiedRequestQueued = true
+        } else if (root.unified && generation === root.unifiedRevision) {
+          console.warn("Could not combine mailboxes: " + JSON.stringify(error))
+          root.unifiedSnapshotError = "Could not combine mailboxes"
+        }
+      } else {
+        root.unifiedSentRevisions = sent
+        if (root.unified && generation === root.unifiedRevision) {
+          if (value.messages === undefined) {
+            value.messages = root.unifiedSnapshot.messages || []
+          } else {
+            var rows = value.messages
+            for (var i = 0; i < rows.length; i++) {
+              if (rows[i].date) rows[i].date = new Date(rows[i].date)
+            }
           }
+          root.unifiedMergeRevision = value.mergeRevision
           root.unifiedSnapshot = value
           root.unifiedSnapshotError = ""
         }

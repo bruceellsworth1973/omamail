@@ -455,6 +455,10 @@ The first check of a source only records its marker. A provider that expires a m
 
 `calendar.reminders` with `operation: "poll"` answers the reminders due now and `nextDue`, the earliest later moment a candidate or snoozed reminder falls due (null when none). `CalendarReminders.qml` polls when its events finish loading, after a snooze or dismiss is saved, and at `nextDue` by a one-shot timer.
 
+## Merged mailboxes
+
+`model.unified` keeps each mailbox's rows resident. A source carries `messagesRevision` (the account's count of list changes) and `messages` only when that revision has not been sent since the backend last answered; a source without `messages` whose revision the backend does not hold is refused with `model_source_unknown`, and the service resends every list. The answer carries `mergeRevision`, which moves when the merged rows change, and leaves `messages` out when the request's `mergeRevision` is current.
+
 ## Calendar cache
 
 `cache.calendarRead {name}` answers one of the stores `calendar`, `calendar-bar` and `calendar-reminders` (version 3: at most 8 ranges by fetch time, 2500 events each). `cache.calendarPut {name, scope, startMs, endMs, at, events, refreshedSourceIds?}` merges one fetched range into the backend's resident copy of that store — keeping the range's earlier events from sources not in `refreshedSourceIds` when it is given — and writes the file atomically. `CalendarCache.qml` keeps its own copy for synchronous reads and sends each fetched range once.

@@ -182,6 +182,8 @@ Item {
   // folder inherently and therefore never passes this into a label change.
   property string rawLabelId: ""
   property var messages: []
+  property int messagesRevision: 0
+  onMessagesChanged: messagesRevision++
   property var previewMessages: []
   property var departures: []
   property var departureOrder: []
