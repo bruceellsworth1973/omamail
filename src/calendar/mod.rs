@@ -8,6 +8,7 @@ pub(crate) mod diagnostics;
 mod discovery;
 pub mod invitations;
 pub mod reminders;
+pub mod watch;
 pub use discovery::discover;
 pub use discovery::google as discover_google;
 
@@ -82,6 +83,7 @@ fn event_url(base: &Url, href: &str) -> Result<Url, &'static str> {
     Ok(url)
 }
 
+#[derive(Clone)]
 struct Request {
     operation: String,
     url: Url,
@@ -402,31 +404,7 @@ where
         std::future::Future<Output = Result<crate::credentials::Secret, crate::credentials::Error>>,
 {
     let mut request = prepare(params)?;
-    let password = if request.kind == "caldav" {
-        let key = crate::credentials::CredentialKey {
-            provider: "caldav".into(),
-            account_id: request.source_id.clone(),
-            kind: crate::credentials::CredentialKind::CalendarPassword,
-        };
-        let secret = lookup(key).await.map_err(|error| match error {
-            crate::credentials::Error::Missing => "calendar_password_missing",
-            _ => "calendar_keyring_failed",
-        })?;
-        let value = secret.text().map_err(|_| "calendar_password_invalid")?;
-        if value.is_empty() || value.chars().any(char::is_control) {
-            return Err("calendar_password_invalid");
-        }
-        Some(secret)
-    } else if request.kind == "icloud" {
-        request.username = discovery::icloud_username(&request.account_id)?;
-        let password = crate::auth::password("imap", &request.account_id).await?;
-        Some(
-            crate::credentials::Secret::new(password.into_bytes())
-                .map_err(|_| "calendar_password_invalid")?,
-        )
-    } else {
-        None
-    };
+    let password = request_password(&mut request, lookup).await?;
     let paginated = matches!(
         params["operation"].as_str(),
         Some("list" | "lookup" | "instances")
@@ -478,6 +456,42 @@ where
         payload = page;
     }
     Err("calendar_too_many_pages")
+}
+
+async fn request_password<F, Fut>(
+    request: &mut Request,
+    lookup: F,
+) -> Result<Option<crate::credentials::Secret>, &'static str>
+where
+    F: FnOnce(crate::credentials::CredentialKey) -> Fut,
+    Fut:
+        std::future::Future<Output = Result<crate::credentials::Secret, crate::credentials::Error>>,
+{
+    Ok(if request.kind == "caldav" {
+        let key = crate::credentials::CredentialKey {
+            provider: "caldav".into(),
+            account_id: request.source_id.clone(),
+            kind: crate::credentials::CredentialKind::CalendarPassword,
+        };
+        let secret = lookup(key).await.map_err(|error| match error {
+            crate::credentials::Error::Missing => "calendar_password_missing",
+            _ => "calendar_keyring_failed",
+        })?;
+        let value = secret.text().map_err(|_| "calendar_password_invalid")?;
+        if value.is_empty() || value.chars().any(char::is_control) {
+            return Err("calendar_password_invalid");
+        }
+        Some(secret)
+    } else if request.kind == "icloud" {
+        request.username = discovery::icloud_username(&request.account_id)?;
+        let password = crate::auth::password("imap", &request.account_id).await?;
+        Some(
+            crate::credentials::Secret::new(password.into_bytes())
+                .map_err(|_| "calendar_password_invalid")?,
+        )
+    } else {
+        None
+    })
 }
 
 fn next_page(origin: &Url, payload: &Value, items_key: &str) -> Result<Option<Url>, &'static str> {
@@ -561,6 +575,10 @@ async fn execute(
             builder = builder
                 .header("Depth", "1")
                 .header("Content-Type", "application/xml; charset=utf-8");
+        } else if request.method.as_str() == "PROPFIND" {
+            builder = builder
+                .header("Depth", "0")
+                .header("Content-Type", "application/xml; charset=utf-8");
         } else {
             builder = builder.header("Content-Type", "text/calendar; charset=utf-8");
         }
@@ -573,6 +591,9 @@ async fn execute(
             .header("Content-Type", "application/json");
         if request.kind == "microsoft" {
             builder = builder.header("Prefer", "outlook.timezone=\"UTC\"");
+            if request.operation == "changes" {
+                builder = builder.header("Prefer", "odata.maxpagesize=200");
+            }
         }
     }
     let mut response = builder.body(request.body).send().await.map_err(|error| {
@@ -588,6 +609,7 @@ async fn execute(
     let status = response.status();
     if !status.is_success() {
         let message = match status.as_u16() {
+            410 => "calendar_sync_expired",
             412 => "calendar_conflict",
             404 => "calendar_not_found",
             401 | 403 => "calendar_auth_refused",

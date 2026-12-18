@@ -15,6 +15,7 @@ Item {
   property int epoch: 0
 
   signal restored()
+  signal saved()
 
   function get(scope, startMs, endMs, sourceIds) {
     return Cache.eventsFor(store, scope, startMs, endMs, sourceIds)
@@ -50,7 +51,10 @@ Item {
     interval: 800
     onTriggered: {
       if (!root.loaded || !root.backend || !root.backend.ready) return
-      root.backend.call("cache.calendarPut", { name: root.cacheName, store: root.store }, function() {})
+      root.backend.call("cache.calendarPut", { name: root.cacheName, store: root.store }, function(result, error) {
+        if (error) console.warn("Calendar cache " + root.cacheName + " could not be saved: " + JSON.stringify(error))
+        else root.saved()
+      })
     }
   }
 }

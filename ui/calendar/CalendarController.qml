@@ -166,6 +166,7 @@ Item {
   }
 
   signal passwordSaved(bool ok, string error)
+  signal cacheSaved()
   signal calendarSaved(bool ok, string error)
   signal discoveryFinished(bool ok, string error, int count)
   signal eventCreated(bool ok, string error)
@@ -1168,6 +1169,7 @@ Item {
     id: eventCache
     backend: root.service ? root.service.backend : null
     cacheName: root.cacheName
+    onSaved: root.cacheSaved()
     onRestored: {
       if (root.rangeStart && root.rangeEnd && !root.loading)
         root.refresh(root.rangeStart, root.rangeEnd)
