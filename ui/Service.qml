@@ -1735,7 +1735,7 @@ Item {
     accounts.forEach(function(accountId) {
       if (root.calendarListsAdopted[accountId] === true) return
       root.calendarListsAdopted[accountId] = true
-      root.sharedCalendar.adoptAccountCalendars(accountId)
+      sharedCalendar.adoptAccountCalendars(accountId)
     })
     var key = JSON.stringify([sources, accounts])
     if (key === calendarWatchKey) return
@@ -3034,7 +3034,7 @@ Item {
       if (method === "accounts.changed" && params && params.revision !== root.accountsRevision)
         root.restoreAccountRegistry()
       else if (method === "calendar.changed") root.applyCalendarChange()
-      else if (method === "calendar.listChanged") params.accountIds.forEach(function(accountId) { root.sharedCalendar.adoptAccountCalendars(accountId) })
+      else if (method === "calendar.listChanged") params.accountIds.forEach(function(accountId) { sharedCalendar.adoptAccountCalendars(accountId) })
       else if (method === "calendar.watchFailed")
         console.warn("Calendar change check failed: " + JSON.stringify(params))
     }
