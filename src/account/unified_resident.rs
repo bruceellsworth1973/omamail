@@ -20,7 +20,10 @@ pub fn apply(p: &Value) -> Result<Value, &'static str> {
     let mut seen = Vec::new();
     if let Some(sources) = params["sources"].as_array_mut() {
         for source in sources.iter_mut() {
-            let id = source["id"].as_str().ok_or("model_account_invalid")?.to_owned();
+            let id = source["id"]
+                .as_str()
+                .ok_or("model_account_invalid")?
+                .to_owned();
             let revision = source["messagesRevision"].as_u64().ok_or("model_invalid")?;
             if source["messages"].is_array() {
                 resident

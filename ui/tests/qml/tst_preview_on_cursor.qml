@@ -47,6 +47,7 @@ Item {
     property real bodyZoom: 1
     property string bodyMode: "reader"
     property string providerId: "gmail"
+    property string contentDirection: "auto"
     property string pluginDir: ""
     property string accountEmail: "me@example.com"
     property string activeAccountId: "me@example.com"
@@ -74,11 +75,11 @@ Item {
 
     readonly property var initialMessages: [
       { id: "m1", subject: "first", unread: true, from: { email: "a@x", display: "A" },
-        snippet: "one", time: "now", fullTime: "today", date: 3000 },
+        snippet: "one", time: "now", fullTime: "today", starred: false, date: 3000 },
       { id: "m2", subject: "second", unread: true, from: { email: "b@x", display: "B" },
-        snippet: "two", time: "now", fullTime: "today", date: 2000 },
+        snippet: "two", time: "now", fullTime: "today", starred: false, date: 2000 },
       { id: "m3", subject: "third", unread: true, from: { email: "c@x", display: "C" },
-        snippet: "three", time: "now", fullTime: "today", date: 1000 }
+        snippet: "three", time: "now", fullTime: "today", starred: false, date: 1000 }
     ]
 
     property var messages: initialMessages.slice()

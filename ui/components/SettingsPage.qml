@@ -1403,7 +1403,7 @@ Column {
     panelFontFamily: root.panelFontFamily
     onAccountSetupRequested: function(index) {
       if (index < 0) return
-      if (root.accounts[index].calendarProvider === "google") root.calendarSignInRequested(index)
+      if (root.service.accountDirectory[index].calendarProvider === "google") root.calendarSignInRequested(index)
       else root.editRequested(index)
     }
     onClientSetupRequested: root.clientSetupRequested()

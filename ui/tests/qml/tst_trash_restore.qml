@@ -238,10 +238,15 @@ Item {
 
     // The row drawing `id`, found by the summary it was handed.
     function rowFor(id) {
-      return having(app, function(item) {
-        return item.summary !== undefined && item.trashRequested !== undefined
-          && !!item.summary && item.summary.id === id
-      })
+      var found = null
+      tryVerify(function() {
+        found = having(app, function(item) {
+          return item.summary !== undefined && item.trashRequested !== undefined
+            && !!item.summary && item.summary.id === id
+        })
+        return found !== null
+      }, 2000, "the list draws the row of " + id)
+      return found
     }
 
     // A popup's rows live under the overlay, not under the menu item, so they

@@ -183,7 +183,7 @@ Item {
   property string rawLabelId: ""
   property var messages: []
   property int messagesRevision: 0
-  onMessagesChanged: messagesRevision++
+  onMessagesChanged: messagesRevision = Model.nextMessagesRevision()
   property var previewMessages: []
   property var departures: []
   property var departureOrder: []

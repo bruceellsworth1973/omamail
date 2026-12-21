@@ -32,7 +32,7 @@ Item {
 
   Mail.MessageList {
     id: list
-    width: parent.width
+    anchors.fill: parent
     service: fakeService
     textColor: Commons.Color.foreground
     accentColor: Commons.Color.accent
@@ -63,13 +63,15 @@ Item {
     }
 
     function test_a_press_outlives_the_messages_being_told_again() {
-      var target = list.children[1]
+      var target = list.itemAtIndex(1)
       verify(target && target.summary && target.summary.id === "2:INBOX", "the second row is on screen")
-      var x = 20, y = target.y + target.height / 2
+      var x = 20, y = target.mapToItem(list, 0, target.height / 2).y
       mousePress(list, x, y)
       // The second message comes back read, as it does after being opened.
       fakeService.messages = rows(false)
       wait(30)
+      compare(list.itemAtIndex(1), target, "the pressed row keeps its delegate")
+      compare(target.summary.unread, false)
       mouseRelease(list, x, y)
       compare(list.activated, ["2:INBOX"])
     }

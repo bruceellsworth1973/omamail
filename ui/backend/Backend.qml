@@ -248,7 +248,7 @@ Item {
   function failEntry(entry, error) {
     if (entry.cancelled) return
     try { entry.callback(null, error) }
-    catch (failure) { console.warn("Backend request callback failed") }
+    catch (failure) { console.warn("Backend request callback failed: " + failure + "\n" + (failure && failure.stack || "")) }
   }
 
   function receive(line) {

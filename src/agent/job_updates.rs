@@ -52,7 +52,10 @@ impl AgentJobUpdates {
         let socket = match UnixDatagram::bind(&path) {
             Ok(socket) => socket,
             Err(error) => {
-                eprintln!("omamail: agent job updates could not bind {}: {error}", path.display());
+                eprintln!(
+                    "omamail: agent job updates could not bind {}: {error}",
+                    path.display()
+                );
                 return;
             }
         };
@@ -84,14 +87,21 @@ impl Drop for AgentJobUpdates {
     }
 }
 
-async fn relay_updates(socket: UnixDatagram, path: PathBuf, notifications: broadcast::Sender<Value>) {
+async fn relay_updates(
+    socket: UnixDatagram,
+    path: PathBuf,
+    notifications: broadcast::Sender<Value>,
+) {
     let mut datagram = [0u8; 128];
     loop {
         let mut ids = BTreeSet::new();
         match socket.recv(&mut datagram).await {
             Ok(length) => collect_id(&datagram[..length], &mut ids),
             Err(error) => {
-                eprintln!("omamail: agent job updates stopped on {}: {error}", path.display());
+                eprintln!(
+                    "omamail: agent job updates stopped on {}: {error}",
+                    path.display()
+                );
                 return;
             }
         }
@@ -136,7 +146,11 @@ mod tests {
         std::fs::create_dir(&store_path).unwrap();
         let socket = UnixDatagram::bind(socket_path(&store_path)).unwrap();
         let (notifications, mut subscriber) = broadcast::channel(8);
-        let relay = tokio::spawn(relay_updates(socket, socket_path(&store_path), notifications));
+        let relay = tokio::spawn(relay_updates(
+            socket,
+            socket_path(&store_path),
+            notifications,
+        ));
         let first = "0123456789abcdef0123456789abcdef";
         let second = "fedcba9876543210fedcba9876543210";
         announce(&store_path, second);

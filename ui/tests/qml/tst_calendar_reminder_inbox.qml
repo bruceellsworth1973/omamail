@@ -171,7 +171,7 @@ Item {
       compare(reminderPolls().length, 1)
       backend.callbacks[reminderPolls()[0]]({ notifications: [], nextDue: Date.now() + 200 }, "")
       compare(reminderPolls().length, 1, "nothing is asked before the next reminder is due")
-      tryCompare(reminderPolls(), "length", 2, 2000, "the next due time wakes a poll")
+      tryVerify(function() { return reminderPolls().length === 2 }, 2000, "the next due time wakes a poll")
       backend.callbacks[reminderPolls()[1]]({ notifications: [], nextDue: null }, "")
       wait(400)
       compare(reminderPolls().length, 2, "with nothing still to come, nothing wakes")
@@ -182,7 +182,7 @@ Item {
         if (backend.calls[i].args.operation === "dismiss") actionCall = i
       verify(actionCall >= 0)
       backend.callbacks[actionCall]({}, "")
-      tryCompare(reminderPolls(), "length", 3, 1000, "a saved action polls again at once")
+      tryVerify(function() { return reminderPolls().length === 3 }, 1000, "a saved action polls again at once")
     }
   }
 }

@@ -51,7 +51,7 @@ Item {
     }
 
     function toFoot() {
-      list.positionViewAtEnd()
+      list.contentY = list.originY + list.contentHeight + list.bottomMargin - list.height
       waitForRendering(list)
     }
 

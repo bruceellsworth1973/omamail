@@ -330,16 +330,6 @@ mod tests {
                 .contains_key("old0")
         );
     }
-}
-
-#[cfg(test)]
-mod expansion_tests {
-    use super::*;
-    #[test]
-    fn repeated_members_cannot_amplify_one_large_sender_into_unbounded_stops() {
-        let params = json!({"thread":{"memberIds":vec!["a";2000]},"summaries":{"a":{"from":{"display":"x".repeat(4*1024*1024)}}},"conversations":true});
-        assert_eq!(request(&params), Err("conversation_limit"));
-    }
     #[test]
     fn projection_says_whether_it_changed_the_thread_or_summaries() {
         let settled = request(&base()).unwrap();
@@ -365,5 +355,15 @@ mod expansion_tests {
         let replaced = request(&moved).unwrap();
         assert_eq!(replaced["threadChanged"], true);
         assert_eq!(replaced["thread"]["memberIds"], json!(["y", "z"]));
+    }
+}
+
+#[cfg(test)]
+mod expansion_tests {
+    use super::*;
+    #[test]
+    fn repeated_members_cannot_amplify_one_large_sender_into_unbounded_stops() {
+        let params = json!({"thread":{"memberIds":vec!["a";2000]},"summaries":{"a":{"from":{"display":"x".repeat(4*1024*1024)}}},"conversations":true});
+        assert_eq!(request(&params), Err("conversation_limit"));
     }
 }

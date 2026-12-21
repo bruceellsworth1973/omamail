@@ -233,10 +233,8 @@ fn gmail_registry_and_private_credentials_gate_keyring_access() {
 
 #[test]
 fn persistent_gmail_invalidation_needs_no_credentials() {
-    let scratch = std::env::temp_dir().join(format!(
-        "omamail-gmail-invalidate-{}",
-        std::process::id()
-    ));
+    let scratch =
+        std::env::temp_dir().join(format!("omamail-gmail-invalidate-{}", std::process::id()));
     std::fs::create_dir_all(scratch.join("state")).unwrap();
     std::fs::create_dir_all(scratch.join("runtime")).unwrap();
     let mut backend = Command::new(env!("CARGO_BIN_EXE_omamail"))

@@ -136,8 +136,10 @@ ListView {
   delegate: MessageRow {
     id: row
     required property string rowId
-    readonly property var modelData: root.service
-      ? root.service.messages[Model.indexById(root.service.messages, rowId)] || ({}) : ({})
+    readonly property var listedSummary: root.service
+      ? root.service.messages[Model.indexById(root.service.messages, rowId)] : undefined
+    property var modelData: listedSummary || ({})
+    onListedSummaryChanged: if (listedSummary) modelData = listedSummary
     width: ListView.view ? ListView.view.width : 0
     hoverGate: root.hoverGate
 

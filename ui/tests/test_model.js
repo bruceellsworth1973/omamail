@@ -1923,3 +1923,10 @@ deepEqual(model.unavailableActions({ archive: true, star: true }), ["move"])
   assert.strictEqual(model.indexById(other, "m50"), 0, "each array has its own index")
   console.log("test_model.js indexById ok")
 }
+
+{
+  const first = model.nextMessagesRevision()
+  const second = model.nextMessagesRevision()
+  assert.ok(first > 0 && second > first, "every list change in the process gets a revision no other list has")
+  console.log("test_model.js messages revisions ok")
+}

@@ -81,12 +81,18 @@ Item {
       compare(mailService.discoveries.length, 1, "the next account waits for the save")
       mailService.configWrites[0].callback(true, "")
       compare(sourceIds(), ["microsoft:outlook:one@example.com:main", "microsoft:outlook:one@example.com:shared"])
-      tryCompare(mailService.discoveries, "length", 2)
+      tryVerify(function() { return mailService.discoveries.length === 2 })
       compare(mailService.discoveries[1].accountId, "outlook:two@example.com")
       mailService.discoveries[1].callback(null, { code: -32000, message: "calendar_auth_refused" })
       wait(20)
       compare(mailService.configWrites.length, 1, "a failed discovery saves nothing")
-      compare(mailService.discoveries.length, 2, "and the queue holds each account once")
+      tryVerify(function() { return mailService.discoveries.length === 3 })
+      compare(mailService.discoveries[2].accountId, "outlook:one@example.com",
+        "a change announced while its account was being discovered is discovered again")
+      mailService.discoveries[2].callback(calendars("outlook:one@example.com", ["main", "shared"]), null)
+      wait(20)
+      compare(mailService.configWrites.length, 1)
+      compare(mailService.discoveries.length, 3, "and the queue is empty")
       compare(discoverySpy.count, 0, "automatic adoption reports no Settings discovery")
     }
 
@@ -97,7 +103,7 @@ Item {
       var before = JSON.stringify(controller.sourceList)
       mailService.configWrites = []
       controller.adoptAccountCalendars("outlook:one@example.com")
-      tryCompare(mailService.discoveries, "length", 2)
+      tryVerify(function() { return mailService.discoveries.length === 2 })
       mailService.discoveries[1].callback(calendars("outlook:one@example.com", ["solo"]), null)
       wait(20)
       compare(mailService.configWrites.length, 0)

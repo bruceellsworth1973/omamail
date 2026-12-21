@@ -181,7 +181,10 @@ async fn watch_sources(
             match outcome {
                 Ok(set) => {
                     reported_list_failures.remove(&account);
-                    if calendar_sets.insert(account.clone(), set.clone()).is_some_and(|known| known != set) {
+                    if calendar_sets
+                        .insert(account.clone(), set.clone())
+                        .is_some_and(|known| known != set)
+                    {
                         changed_accounts.push(account);
                     }
                 }
@@ -291,7 +294,9 @@ async fn source_changes(
 ) -> Result<ChangeMarker, &'static str> {
     let account = source["accountId"].as_str().unwrap_or("");
     match source["kind"].as_str() {
-        Some("google") => google_changes(source, &gmail.access_token(account).await?, previous).await,
+        Some("google") => {
+            google_changes(source, &gmail.access_token(account).await?, previous).await
+        }
         Some("microsoft") => {
             graph_changes(source, &crate::auth::graph_token(account).await?, previous).await
         }
@@ -302,12 +307,15 @@ async fn source_changes(
 fn bounded_marker(value: &Value) -> Option<String> {
     value
         .as_str()
-        .filter(|text| !text.is_empty() && text.len() <= 8192 && !text.chars().any(char::is_control))
+        .filter(|text| {
+            !text.is_empty() && text.len() <= 8192 && !text.chars().any(char::is_control)
+        })
         .map(str::to_owned)
 }
 
 fn response_document(answer: &Value) -> Result<Value, &'static str> {
-    serde_json::from_str(answer["body"].as_str().unwrap_or("")).map_err(|_| "calendar_invalid_response")
+    serde_json::from_str(answer["body"].as_str().unwrap_or(""))
+        .map_err(|_| "calendar_invalid_response")
 }
 
 async fn google_changes(
@@ -374,21 +382,29 @@ async fn graph_changes(
         request.operation = "changes".into();
         request.url = url;
         let page = response_document(&execute(client()?, request, Some(token), None).await?)?;
-        if previous.is_some() && page["value"].as_array().is_some_and(|items| !items.is_empty()) {
+        if previous.is_some()
+            && page["value"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty())
+        {
             changed = true;
         }
         if let Some(next) = bounded_marker(&page["@odata.nextLink"]) {
             url = graph_delta_link(&next)?;
             continue;
         }
-        let marker = bounded_marker(&page["@odata.deltaLink"]).ok_or("calendar_invalid_response")?;
+        let marker =
+            bounded_marker(&page["@odata.deltaLink"]).ok_or("calendar_invalid_response")?;
         graph_delta_link(&marker)?;
         return Ok(ChangeMarker { marker, changed });
     }
     Err("calendar_too_many_pages")
 }
 
-async fn dav_changes(source: &Value, previous: Option<String>) -> Result<ChangeMarker, &'static str> {
+async fn dav_changes(
+    source: &Value,
+    previous: Option<String>,
+) -> Result<ChangeMarker, &'static str> {
     let mut request = prepare(&listing_params(source))?;
     let password = request_password(&mut request, crate::credentials::get).await?;
     request.operation = "changes".into();
@@ -455,7 +471,10 @@ mod tests {
             r#"<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop/></d:propstat></d:response></d:multistatus>"#,
             r#"<d:multistatus xmlns:d="DAV:"><d:sync-token>   </d:sync-token></d:multistatus>"#,
         ] {
-            assert_eq!(collection_sync_token(missing), Err("calendar_sync_token_missing"));
+            assert_eq!(
+                collection_sync_token(missing),
+                Err("calendar_sync_token_missing")
+            );
         }
         assert_eq!(
             collection_sync_token("<d:sync-token>open"),
@@ -465,21 +484,42 @@ mod tests {
 
     #[test]
     fn graph_delta_links_are_followed_only_on_graph() {
-        assert!(graph_delta_link("https://graph.microsoft.com/v1.0/me/calendars/a/events/delta?$deltatoken=x").is_ok());
+        assert!(
+            graph_delta_link(
+                "https://graph.microsoft.com/v1.0/me/calendars/a/events/delta?$deltatoken=x"
+            )
+            .is_ok()
+        );
         for refused in [
             "http://graph.microsoft.com/v1.0/me/events/delta",
             "https://graph.microsoft.com.example.org/delta",
             "https://evil.example/v1.0/me/events/delta",
         ] {
-            assert_eq!(graph_delta_link(refused), Err("calendar_origin_refused"), "{refused}");
+            assert_eq!(
+                graph_delta_link(refused),
+                Err("calendar_origin_refused"),
+                "{refused}"
+            );
         }
-        assert_eq!(graph_delta_link("not a url"), Err("calendar_invalid_response"));
+        assert_eq!(
+            graph_delta_link("not a url"),
+            Err("calendar_invalid_response")
+        );
     }
 
     #[test]
     fn markers_are_bounded_text() {
-        assert_eq!(bounded_marker(&json!("2026-12-21T10:00:00.000Z")).as_deref(), Some("2026-12-21T10:00:00.000Z"));
-        for refused in [json!(""), json!("a\nb"), json!("x".repeat(8193)), json!(7), Value::Null] {
+        assert_eq!(
+            bounded_marker(&json!("2026-12-21T10:00:00.000Z")).as_deref(),
+            Some("2026-12-21T10:00:00.000Z")
+        );
+        for refused in [
+            json!(""),
+            json!("a\nb"),
+            json!("x".repeat(8193)),
+            json!(7),
+            Value::Null,
+        ] {
             assert_eq!(bounded_marker(&refused), None);
         }
     }
@@ -490,44 +530,75 @@ mod tests {
         let mut reported = HashMap::new();
         let first = ChangeMarker::compared(None, "m1".into());
         assert!(!first.changed);
-        let (changed, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
-            ("google".into(), Ok(first)),
-            ("dav".into(), Ok(ChangeMarker::compared(None, "t1".into()))),
-        ]);
+        let (changed, failures) = record_source_outcomes(
+            &mut markers,
+            &mut reported,
+            vec![
+                ("google".into(), Ok(first)),
+                ("dav".into(), Ok(ChangeMarker::compared(None, "t1".into()))),
+            ],
+        );
         assert!(changed.is_empty() && failures.is_empty());
         assert_eq!(markers["google"], "m1");
 
         let same = ChangeMarker::compared(markers.get("google").cloned(), "m1".into());
         let moved = ChangeMarker::compared(markers.get("dav").cloned(), "t2".into());
-        let (changed, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
-            ("google".into(), Ok(same)),
-            ("dav".into(), Ok(moved)),
-            ("graph".into(), Err("calendar_auth_refused")),
-        ]);
+        let (changed, failures) = record_source_outcomes(
+            &mut markers,
+            &mut reported,
+            vec![
+                ("google".into(), Ok(same)),
+                ("dav".into(), Ok(moved)),
+                ("graph".into(), Err("calendar_auth_refused")),
+            ],
+        );
         assert_eq!(changed, ["dav"]);
-        assert_eq!(failures, [json!({"sourceId":"graph","error":"calendar_auth_refused"})]);
+        assert_eq!(
+            failures,
+            [json!({"sourceId":"graph","error":"calendar_auth_refused"})]
+        );
         assert_eq!(markers["dav"], "t2");
 
-        let (changed, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
-            ("graph".into(), Err("calendar_auth_refused")),
-            ("dav".into(), Err("calendar_sync_expired")),
-        ]);
+        let (changed, failures) = record_source_outcomes(
+            &mut markers,
+            &mut reported,
+            vec![
+                ("graph".into(), Err("calendar_auth_refused")),
+                ("dav".into(), Err("calendar_sync_expired")),
+            ],
+        );
         assert_eq!(changed, ["dav"]);
         assert!(failures.is_empty());
         assert!(!markers.contains_key("dav"));
 
-        let (_, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
-            ("graph".into(), Err("calendar_timeout")),
-        ]);
-        assert_eq!(failures, [json!({"sourceId":"graph","error":"calendar_timeout"})]);
-        let (_, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
-            ("graph".into(), Ok(ChangeMarker::compared(None, "d1".into()))),
-        ]);
+        let (_, failures) = record_source_outcomes(
+            &mut markers,
+            &mut reported,
+            vec![("graph".into(), Err("calendar_timeout"))],
+        );
+        assert_eq!(
+            failures,
+            [json!({"sourceId":"graph","error":"calendar_timeout"})]
+        );
+        let (_, failures) = record_source_outcomes(
+            &mut markers,
+            &mut reported,
+            vec![(
+                "graph".into(),
+                Ok(ChangeMarker::compared(None, "d1".into())),
+            )],
+        );
         assert!(failures.is_empty());
-        let (_, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
-            ("graph".into(), Err("calendar_timeout")),
-        ]);
-        assert_eq!(failures.len(), 1, "a failure after a recovery is reported again");
+        let (_, failures) = record_source_outcomes(
+            &mut markers,
+            &mut reported,
+            vec![("graph".into(), Err("calendar_timeout"))],
+        );
+        assert_eq!(
+            failures.len(),
+            1,
+            "a failure after a recovery is reported again"
+        );
     }
 
     #[tokio::test]
@@ -541,20 +612,36 @@ mod tests {
             json!({"sources":[],"intervalSec":10,"extra":true}),
             json!({"sources":[{"kind":"google"}],"intervalSec":10}),
         ] {
-            assert_eq!(watch.call("calendar.watch", &invalid).await, Err("invalid_params"), "{invalid}");
+            assert_eq!(
+                watch.call("calendar.watch", &invalid).await,
+                Err("invalid_params"),
+                "{invalid}"
+            );
         }
         assert_eq!(
             watch
-                .call("calendar.watch", &json!({"sources":[{"id":"feed","kind":"ics"}],"intervalSec":10}))
+                .call(
+                    "calendar.watch",
+                    &json!({"sources":[{"id":"feed","kind":"ics"}],"intervalSec":10})
+                )
                 .await,
             Err("calendar_provider_unsupported")
         );
         assert!(watch.watcher.lock().unwrap().is_none());
         assert_eq!(
-            watch.call("calendar.watch", &json!({"sources":[],"intervalSec":10})).await,
+            watch
+                .call("calendar.watch", &json!({"sources":[],"intervalSec":10}))
+                .await,
             Ok(json!({"watching":0}))
         );
-        assert!(watch.watcher.lock().unwrap().as_ref().is_some_and(|task| !task.is_finished()));
+        assert!(
+            watch
+                .watcher
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|task| !task.is_finished())
+        );
         assert_eq!(
             watch.call("calendar.unwatch", &json!({"now":true})).await,
             Err("invalid_params")

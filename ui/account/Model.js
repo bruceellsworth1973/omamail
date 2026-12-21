@@ -1255,6 +1255,13 @@ function withRowsInOrder(list, rows, order) {
   return out
 }
 
+var messagesRevisionCounter = 0
+
+function nextMessagesRevision() {
+  messagesRevisionCounter += 1
+  return messagesRevisionCounter
+}
+
 var rowPositionsByList = new WeakMap()
 
 function rowPositions(source) {

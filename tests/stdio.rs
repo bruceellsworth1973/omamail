@@ -195,7 +195,11 @@ fn hooks_run_starts_every_executable_hook_with_the_event_name() {
     .unwrap();
     drop(input);
     let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
         reply["result"]["started"],
@@ -210,6 +214,9 @@ fn hooks_run_starts_every_executable_hook_with_the_event_name() {
         while !marker.exists() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "calendar-changed");
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            "calendar-changed"
+        );
     }
 }

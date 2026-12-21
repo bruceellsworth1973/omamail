@@ -7,9 +7,11 @@ use std::{
 };
 
 static IMAGE_DIRECTORY: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
-    crate::platform::dirs::AppDirs::discover()
-        .ok()
-        .map(|dirs| dirs.runtime.join(crate::platform::dirs::APP_DIRECTORY).join("images"))
+    crate::platform::dirs::AppDirs::discover().ok().map(|dirs| {
+        dirs.runtime
+            .join(crate::platform::dirs::APP_DIRECTORY)
+            .join("images")
+    })
 });
 
 const EXTENSIONS: [(&str, &str); 5] = [
@@ -49,7 +51,9 @@ fn prepare_image_directory(directory: &Path) -> Result<(), &'static str> {
 }
 
 pub fn store(data_uri: &str) -> Result<String, &'static str> {
-    let directory = IMAGE_DIRECTORY.as_deref().ok_or("public_image_store_unavailable")?;
+    let directory = IMAGE_DIRECTORY
+        .as_deref()
+        .ok_or("public_image_store_unavailable")?;
     store_in(directory, data_uri)
 }
 
@@ -64,11 +68,16 @@ fn store_in(directory: &Path, data_uri: &str) -> Result<String, &'static str> {
         .find(|(known, _)| *known == mime)
         .map(|(_, extension)| *extension)
         .ok_or("public_image_refused")?;
-    let bytes = STANDARD.decode(payload).map_err(|_| "public_image_refused")?;
+    let bytes = STANDARD
+        .decode(payload)
+        .map_err(|_| "public_image_refused")?;
     let digest = Sha256::digest(&bytes);
     let name = format!(
         "{}.{extension}",
-        digest.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        digest
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
     );
     prepare_image_directory(directory)?;
     let path = directory.join(&name);
@@ -109,7 +118,9 @@ fn is_stored_in(directory: &Path, value: &str) -> bool {
         return false;
     };
     digest.len() == 64
-        && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         && EXTENSIONS.iter().any(|(_, known)| *known == extension)
         && directory.join(name).is_file()
 }
@@ -182,7 +193,11 @@ mod tests {
             "data:image/png;base64,***",
             "https://example.org/a.png",
         ] {
-            assert_eq!(store_in(&directory, refused), Err("public_image_refused"), "{refused}");
+            assert_eq!(
+                store_in(&directory, refused),
+                Err("public_image_refused"),
+                "{refused}"
+            );
         }
         let url = store_in(&directory, "data:image/gif;base64,R0lGODlh").unwrap();
         let outside = std::env::temp_dir().join("x.gif");

@@ -91,8 +91,9 @@ pub(super) fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value
     Ok(json!({"stored":true}))
 }
 
-static RESIDENT_CALENDAR_STORES: std::sync::LazyLock<Mutex<std::collections::HashMap<PathBuf, Value>>> =
-    std::sync::LazyLock::new(Mutex::default);
+static RESIDENT_CALENDAR_STORES: std::sync::LazyLock<
+    Mutex<std::collections::HashMap<PathBuf, Value>>,
+> = std::sync::LazyLock::new(Mutex::default);
 
 fn dir_key(root: &Path, name: &str) -> PathBuf {
     root.join("omamail").join(name)
@@ -129,8 +130,14 @@ fn bounded_scope(value: &Value) -> Result<String> {
 
 fn put_calendar_range(root: &Path, name: &str, params: &Value) -> Result<Value> {
     let scope = bounded_scope(&params["scope"])?;
-    let start_ms = params["startMs"].as_f64().ok_or("cache_invalid_input")?.floor();
-    let end_ms = params["endMs"].as_f64().ok_or("cache_invalid_input")?.floor();
+    let start_ms = params["startMs"]
+        .as_f64()
+        .ok_or("cache_invalid_input")?
+        .floor();
+    let end_ms = params["endMs"]
+        .as_f64()
+        .ok_or("cache_invalid_input")?
+        .floor();
     let fetched_at = params["at"].as_f64().ok_or("cache_invalid_input")?;
     let events = params["events"].as_array().ok_or("cache_invalid_input")?;
     let refreshed: Option<std::collections::HashSet<&str>> = match &params["refreshedSourceIds"] {

@@ -19,7 +19,8 @@ fn hooks_directory() -> Result<PathBuf, &'static str> {
 #[cfg(unix)]
 fn runnable_hook(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+    std::fs::metadata(path)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
@@ -32,7 +33,10 @@ fn hook_paths(directory: &Path) -> Result<Vec<PathBuf>, &'static str> {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => {
-            eprintln!("omamail: hooks: cannot read {}: {error}", directory.display());
+            eprintln!(
+                "omamail: hooks: cannot read {}: {error}",
+                directory.display()
+            );
             return Err("hooks_unreadable");
         }
     };
@@ -69,13 +73,21 @@ pub async fn run(params: &Value) -> Result<Value, &'static str> {
                 tokio::spawn(async move {
                     match child.wait().await {
                         Ok(status) if status.success() => {}
-                        Ok(status) => eprintln!("omamail: hook {} {event}: {status}", hook.display()),
-                        Err(error) => eprintln!("omamail: hook {} {event}: {error}", hook.display()),
+                        Ok(status) => {
+                            eprintln!("omamail: hook {} {event}: {status}", hook.display())
+                        }
+                        Err(error) => {
+                            eprintln!("omamail: hook {} {event}: {error}", hook.display())
+                        }
                     }
                 });
                 started.push(path.display().to_string());
             }
-            Err(error) => eprintln!("omamail: hook {} {}: {error}", path.display(), request.event),
+            Err(error) => eprintln!(
+                "omamail: hook {} {}: {error}",
+                path.display(),
+                request.event
+            ),
         }
     }
     Ok(json!({"started": started}))
@@ -101,7 +113,11 @@ mod tests {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
         }
         std::fs::create_dir(directory.join("30-folder")).unwrap();
-        std::fs::set_permissions(directory.join("30-folder"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(
+            directory.join("30-folder"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
         assert_eq!(
             hook_paths(&directory).unwrap(),
             [directory.join("10-sync"), directory.join("20-bar")]
@@ -111,7 +127,11 @@ mod tests {
 
     #[tokio::test]
     async fn only_known_events_run_hooks() {
-        for refused in [json!({"event":"mail-changed"}), json!({"event":"calendar-changed","extra":1}), json!({})] {
+        for refused in [
+            json!({"event":"mail-changed"}),
+            json!({"event":"calendar-changed","extra":1}),
+            json!({}),
+        ] {
             assert_eq!(run(&refused).await, Err("invalid_params"), "{refused}");
         }
     }
