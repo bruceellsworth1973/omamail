@@ -31,6 +31,15 @@ struct ChangeMarker {
     changed: bool,
 }
 
+impl ChangeMarker {
+    fn compared(previous: Option<String>, marker: String) -> Self {
+        Self {
+            changed: previous.is_some_and(|known| known != marker),
+            marker,
+        }
+    }
+}
+
 pub struct CalendarWatch {
     gmail: Arc<crate::providers::gmail::Session>,
     notifications: broadcast::Sender<Value>,
@@ -205,29 +214,8 @@ async fn watch_sources(
             }
         }))
         .await;
-        let mut changed_sources = Vec::new();
-        let mut new_failures = Vec::new();
-        for (source_id, outcome) in outcomes {
-            match outcome {
-                Ok(found) => {
-                    if found.changed {
-                        changed_sources.push(source_id.clone());
-                    }
-                    reported_failures.remove(&source_id);
-                    markers.insert(source_id, found.marker);
-                }
-                Err("calendar_sync_expired") => {
-                    reported_failures.remove(&source_id);
-                    markers.remove(&source_id);
-                    changed_sources.push(source_id);
-                }
-                Err(code) => {
-                    if reported_failures.insert(source_id.clone(), code) != Some(code) {
-                        new_failures.push(json!({"sourceId": source_id, "error": code}));
-                    }
-                }
-            }
-        }
+        let (changed_sources, new_failures) =
+            record_source_outcomes(&mut markers, &mut reported_failures, outcomes);
         if !changed_sources.is_empty() {
             let _ = notifications.send(json!({
                 "jsonrpc": "2.0",
@@ -244,6 +232,37 @@ async fn watch_sources(
         }
         tokio::time::sleep(interval).await;
     }
+}
+
+fn record_source_outcomes(
+    markers: &mut HashMap<String, String>,
+    reported_failures: &mut HashMap<String, &'static str>,
+    outcomes: Vec<(String, Result<ChangeMarker, &'static str>)>,
+) -> (Vec<String>, Vec<Value>) {
+    let mut changed_sources = Vec::new();
+    let mut new_failures = Vec::new();
+    for (source_id, outcome) in outcomes {
+        match outcome {
+            Ok(found) => {
+                if found.changed {
+                    changed_sources.push(source_id.clone());
+                }
+                reported_failures.remove(&source_id);
+                markers.insert(source_id, found.marker);
+            }
+            Err("calendar_sync_expired") => {
+                reported_failures.remove(&source_id);
+                markers.remove(&source_id);
+                changed_sources.push(source_id);
+            }
+            Err(code) => {
+                if reported_failures.insert(source_id.clone(), code) != Some(code) {
+                    new_failures.push(json!({"sourceId": source_id, "error": code}));
+                }
+            }
+        }
+    }
+    (changed_sources, new_failures)
 }
 
 async fn account_calendar_set(
@@ -306,10 +325,7 @@ async fn google_changes(
     ]);
     let collection = response_document(&execute(client()?, request, Some(token), None).await?)?;
     let marker = bounded_marker(&collection["updated"]).ok_or("calendar_invalid_response")?;
-    Ok(ChangeMarker {
-        changed: previous.is_some_and(|known| known != marker),
-        marker,
-    })
+    Ok(ChangeMarker::compared(previous, marker))
 }
 
 fn graph_delta_link(raw: &str) -> Result<Url, &'static str> {
@@ -385,10 +401,7 @@ async fn dav_changes(source: &Value, previous: Option<String>) -> Result<ChangeM
         .map_err(|_| "calendar_password_invalid")?;
     let answer = execute(client()?, request, None, password_text).await?;
     let marker = collection_sync_token(answer["body"].as_str().unwrap_or(""))?;
-    Ok(ChangeMarker {
-        changed: previous.is_some_and(|known| known != marker),
-        marker,
-    })
+    Ok(ChangeMarker::compared(previous, marker))
 }
 
 fn collection_sync_token(xml: &str) -> Result<String, &'static str> {
@@ -421,5 +434,135 @@ fn collection_sync_token(xml: &str) -> Result<String, &'static str> {
             Err(_) => return Err("calendar_invalid_response"),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dav_marker_is_the_collection_sync_token() {
+        let multistatus = r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/cal/</d:href><d:propstat><d:prop><d:sync-token>
+            http://example.org/ns/sync/12&amp;34</d:sync-token></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#;
+        assert_eq!(
+            collection_sync_token(multistatus).unwrap(),
+            "http://example.org/ns/sync/12&34"
+        );
+        let cdata = r#"<multistatus xmlns="DAV:"><response><propstat><prop><sync-token><![CDATA[token-7]]></sync-token></prop></propstat></response></multistatus>"#;
+        assert_eq!(collection_sync_token(cdata).unwrap(), "token-7");
+        for missing in [
+            r#"<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop/></d:propstat></d:response></d:multistatus>"#,
+            r#"<d:multistatus xmlns:d="DAV:"><d:sync-token>   </d:sync-token></d:multistatus>"#,
+        ] {
+            assert_eq!(collection_sync_token(missing), Err("calendar_sync_token_missing"));
+        }
+        assert_eq!(
+            collection_sync_token("<d:sync-token>open"),
+            Err("calendar_sync_token_missing")
+        );
+    }
+
+    #[test]
+    fn graph_delta_links_are_followed_only_on_graph() {
+        assert!(graph_delta_link("https://graph.microsoft.com/v1.0/me/calendars/a/events/delta?$deltatoken=x").is_ok());
+        for refused in [
+            "http://graph.microsoft.com/v1.0/me/events/delta",
+            "https://graph.microsoft.com.example.org/delta",
+            "https://evil.example/v1.0/me/events/delta",
+        ] {
+            assert_eq!(graph_delta_link(refused), Err("calendar_origin_refused"), "{refused}");
+        }
+        assert_eq!(graph_delta_link("not a url"), Err("calendar_invalid_response"));
+    }
+
+    #[test]
+    fn markers_are_bounded_text() {
+        assert_eq!(bounded_marker(&json!("2026-12-21T10:00:00.000Z")).as_deref(), Some("2026-12-21T10:00:00.000Z"));
+        for refused in [json!(""), json!("a\nb"), json!("x".repeat(8193)), json!(7), Value::Null] {
+            assert_eq!(bounded_marker(&refused), None);
+        }
+    }
+
+    #[test]
+    fn a_moved_marker_or_expired_sync_is_a_change_and_failures_are_reported_once() {
+        let mut markers = HashMap::new();
+        let mut reported = HashMap::new();
+        let first = ChangeMarker::compared(None, "m1".into());
+        assert!(!first.changed);
+        let (changed, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
+            ("google".into(), Ok(first)),
+            ("dav".into(), Ok(ChangeMarker::compared(None, "t1".into()))),
+        ]);
+        assert!(changed.is_empty() && failures.is_empty());
+        assert_eq!(markers["google"], "m1");
+
+        let same = ChangeMarker::compared(markers.get("google").cloned(), "m1".into());
+        let moved = ChangeMarker::compared(markers.get("dav").cloned(), "t2".into());
+        let (changed, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
+            ("google".into(), Ok(same)),
+            ("dav".into(), Ok(moved)),
+            ("graph".into(), Err("calendar_auth_refused")),
+        ]);
+        assert_eq!(changed, ["dav"]);
+        assert_eq!(failures, [json!({"sourceId":"graph","error":"calendar_auth_refused"})]);
+        assert_eq!(markers["dav"], "t2");
+
+        let (changed, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
+            ("graph".into(), Err("calendar_auth_refused")),
+            ("dav".into(), Err("calendar_sync_expired")),
+        ]);
+        assert_eq!(changed, ["dav"]);
+        assert!(failures.is_empty());
+        assert!(!markers.contains_key("dav"));
+
+        let (_, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
+            ("graph".into(), Err("calendar_timeout")),
+        ]);
+        assert_eq!(failures, [json!({"sourceId":"graph","error":"calendar_timeout"})]);
+        let (_, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
+            ("graph".into(), Ok(ChangeMarker::compared(None, "d1".into()))),
+        ]);
+        assert!(failures.is_empty());
+        let (_, failures) = record_source_outcomes(&mut markers, &mut reported, vec![
+            ("graph".into(), Err("calendar_timeout")),
+        ]);
+        assert_eq!(failures.len(), 1, "a failure after a recovery is reported again");
+    }
+
+    #[tokio::test]
+    async fn watch_requests_are_validated_and_unwatch_stops_the_watcher() {
+        let watch = CalendarWatch::new(Arc::new(crate::providers::gmail::Session::default()));
+        for invalid in [
+            json!({"sources":[],"intervalSec":4}),
+            json!({"sources":[],"intervalSec":3601}),
+            json!({"sources":[],"intervalSec":10,"accounts":[""]}),
+            json!({"sources":[],"intervalSec":10,"accounts":["a b@example.org"]}),
+            json!({"sources":[],"intervalSec":10,"extra":true}),
+            json!({"sources":[{"kind":"google"}],"intervalSec":10}),
+        ] {
+            assert_eq!(watch.call("calendar.watch", &invalid).await, Err("invalid_params"), "{invalid}");
+        }
+        assert_eq!(
+            watch
+                .call("calendar.watch", &json!({"sources":[{"id":"feed","kind":"ics"}],"intervalSec":10}))
+                .await,
+            Err("calendar_provider_unsupported")
+        );
+        assert!(watch.watcher.lock().unwrap().is_none());
+        assert_eq!(
+            watch.call("calendar.watch", &json!({"sources":[],"intervalSec":10})).await,
+            Ok(json!({"watching":0}))
+        );
+        assert!(watch.watcher.lock().unwrap().as_ref().is_some_and(|task| !task.is_finished()));
+        assert_eq!(
+            watch.call("calendar.unwatch", &json!({"now":true})).await,
+            Err("invalid_params")
+        );
+        assert_eq!(
+            watch.call("calendar.unwatch", &json!({})).await,
+            Ok(json!({"unwatched":true}))
+        );
+        assert!(watch.watcher.lock().unwrap().is_none());
     }
 }

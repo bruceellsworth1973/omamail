@@ -353,4 +353,38 @@ mod tests {
         }
         std::fs::remove_dir_all(&root).unwrap();
     }
+
+    #[test]
+    fn poll_answers_the_earliest_reminder_still_to_come() {
+        let root = fixture_root("next-due");
+        let candidate = |name: &str, due: i64| {
+            json!({
+                "key":name, "occurrence":name, "start":due + 600000, "end":due + 4200000,
+                "due":due, "eventId":name, "sourceId":"calendar",
+                "accountId":"synthetic", "title":name
+            })
+        };
+        let now = 1400000;
+        let poll = json!({"operation":"poll","now":now,"lastCheck":now - 30000,"candidates":[
+            candidate("later", 2600000),
+            candidate("due-now", now),
+            candidate("sooner", 1900000)
+        ]});
+        let first = call_at(&root, &poll).unwrap();
+        assert_eq!(first["notifications"].as_array().unwrap().len(), 1);
+        assert_eq!(first["notifications"][0]["eventId"], "due-now");
+        assert_eq!(first["nextDue"], 1900000);
+
+        let delivered = first["notifications"][0]["key"].as_str().unwrap();
+        call_at(
+            &root,
+            &json!({"operation":"snooze","now":now,"key":delivered,"minutes":1}),
+        )
+        .unwrap();
+        assert_eq!(call_at(&root, &poll).unwrap()["nextDue"], now + 60000);
+
+        let quiet = json!({"operation":"poll","now":now,"lastCheck":now,"candidates":[]});
+        assert_eq!(call_at(&root, &quiet).unwrap()["nextDue"], Value::Null);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

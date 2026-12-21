@@ -64,5 +64,17 @@ Item {
       widget.syncBridge()
       compare(widget.gmail, null)
     }
+
+    function test_the_bar_follows_service_changes_without_being_asked() {
+      var service = serviceFactory.createObject(null)
+      verify(service !== null)
+      tryVerify(function() { return widget.gmail !== null })
+      service.unreadTotal = 4
+      tryCompare(widget.gmail, "unreadTotal", 4, 500, "an unread change reaches the bar on its own")
+      service.windowOpen = true
+      tryCompare(widget.gmail, "windowOpen", true, 500)
+      service.destroy()
+      tryCompare(widget, "gmail", null, 500, "a retired service leaves the bar on its own")
+    }
   }
 }

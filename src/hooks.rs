@@ -80,3 +80,39 @@ pub async fn run(params: &Value) -> Result<Value, &'static str> {
     }
     Ok(json!({"started": started}))
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn hooks_are_the_executable_files_in_name_order() {
+        let directory = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("omamail-hooks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        assert_eq!(hook_paths(&directory), Ok(Vec::new()));
+        std::fs::create_dir(&directory).unwrap();
+        for (name, mode) in [("20-bar", 0o755), ("10-sync", 0o700), ("notes.txt", 0o644)] {
+            let path = directory.join(name);
+            std::fs::write(&path, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        std::fs::create_dir(directory.join("30-folder")).unwrap();
+        std::fs::set_permissions(directory.join("30-folder"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            hook_paths(&directory).unwrap(),
+            [directory.join("10-sync"), directory.join("20-bar")]
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn only_known_events_run_hooks() {
+        for refused in [json!({"event":"mail-changed"}), json!({"event":"calendar-changed","extra":1}), json!({})] {
+            assert_eq!(run(&refused).await, Err("invalid_params"), "{refused}");
+        }
+    }
+}

@@ -74,3 +74,23 @@ deepEqual(bridge.settings({ refreshIntervalSec: 300, showBarIcon: false,
   { refreshIntervalSec: 120, showBarIcon: true, maxMessages: 25, defaultQuery: "in:inbox" }),
   { refreshIntervalSec: 300, showBarIcon: false })
 console.log("bar bridge: bounded, detached previews and revocable actions pass")
+
+{
+  let announcements = 0
+  const unsubscribe = bridge.subscribe(() => { announcements++ })
+  const replacement = bridge.publish(() => ({}), () => {}, () => {}, () => {})
+  assert.equal(announcements, 1, "a newly published service is announced")
+  bridge.announceChange(replacement)
+  assert.equal(announcements, 2, "the active service announces its changes")
+  const retired = Object.freeze({})
+  bridge.announceChange(retired)
+  bridge.clear(retired)
+  assert.equal(announcements, 2, "a retired service cannot announce or clear")
+  bridge.clear(replacement)
+  assert.equal(announcements, 3, "clearing the active service is announced")
+  assert.equal(bridge.current(), null)
+  unsubscribe()
+  bridge.publish(() => ({}), () => {}, () => {}, () => {})
+  assert.equal(announcements, 3, "an unsubscribed listener hears nothing")
+  console.log("bar bridge: change announcements pass")
+}

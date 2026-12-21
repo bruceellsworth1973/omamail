@@ -480,3 +480,60 @@ fn clearing_message_cache_removes_resource_and_body_only_for_requested_account()
             .is_null()
     );
 }
+
+#[test]
+fn calendar_put_merges_one_range_into_the_saved_store() {
+    let temp = Temp::new();
+    let event = |id: &str, source: &str| json!({"id":id,"sourceId":source,"resource":"BEGIN:VCALENDAR\r\nEND:VCALENDAR"});
+    call_at(&temp.0, "cache.calendarPut", &json!({"name":"calendar","scope":"work","startMs":1000.7,"endMs":2000,"at":5,
+        "events":[event("one","google"),event("two","caldav")]})).unwrap();
+    call_at(&temp.0, "cache.calendarPut", &json!({"name":"calendar","scope":"work","startMs":3000,"endMs":4000,"at":6,
+        "events":[event("three","google")]})).unwrap();
+    call_at(&temp.0, "cache.calendarPut", &json!({"name":"calendar","scope":"work","startMs":1000,"endMs":2000,"at":7,
+        "events":[event("four","google")],"refreshedSourceIds":["google"]})).unwrap();
+    let expected = json!({"version":3,"ranges":{
+        "work\n1000:2000":{"startMs":1000.0,"endMs":2000.0,"at":7.0,"events":[event("four","google"),event("two","caldav")]},
+        "work\n3000:4000":{"startMs":3000.0,"endMs":4000.0,"at":6.0,"events":[event("three","google")]}
+    }});
+    assert_eq!(
+        call_at(&temp.0, "cache.calendarRead", &json!({"name":"calendar"})).unwrap(),
+        expected
+    );
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(temp.0.join("omamail/calendar.json")).unwrap()).unwrap();
+    assert_eq!(saved, expected);
+    call_at(&temp.0, "cache.calendarPut", &json!({"name":"calendar","scope":"work","startMs":1000,"endMs":2000,"at":8,
+        "events":[event("five","google")]})).unwrap();
+    assert_eq!(
+        call_at(&temp.0, "cache.calendarRead", &json!({"name":"calendar"})).unwrap()["ranges"]["work\n1000:2000"]["events"],
+        json!([event("five","google")])
+    );
+}
+
+#[test]
+fn calendar_cache_refuses_arbitrary_names_and_keeps_roots_apart() {
+    let first = Temp::new();
+    let second = Temp::new();
+    let range = json!({"name":"calendar-bar","scope":"bar","startMs":1,"endMs":2,"at":3,"events":[{"id":"only-first"}]});
+    call_at(&first.0, "cache.calendarPut", &range).unwrap();
+    assert_eq!(
+        call_at(&second.0, "cache.calendarRead", &json!({"name":"calendar-bar"})).unwrap(),
+        json!({"version":3,"ranges":{}})
+    );
+    assert_eq!(
+        call_at(&first.0, "cache.calendarRead", &json!({"name":"calendar-bar"})).unwrap()["ranges"]["bar\n1:2"]["events"],
+        json!([{"id":"only-first"}])
+    );
+    assert_eq!(
+        call_at(&first.0, "cache.calendarRead", &json!({"name":"calendar"})).unwrap(),
+        json!({"version":3,"ranges":{}})
+    );
+    let mut outside = range.clone();
+    outside["name"] = json!("../../outside");
+    assert_eq!(call_at(&first.0, "cache.calendarPut", &outside), Err("cache_invalid_input"));
+    let mut scoped = range.clone();
+    scoped["scope"] = json!("bad\u{0}scope");
+    assert_eq!(call_at(&first.0, "cache.calendarPut", &scoped), Err("cache_invalid_input"));
+    assert_eq!(std::fs::read_dir(first.0.join("omamail")).unwrap().count(), 1);
+    assert!(!second.0.join("omamail").exists());
+}
