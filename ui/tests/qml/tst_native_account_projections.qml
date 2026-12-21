@@ -88,19 +88,16 @@ Item {
       BackendFixture.respond(service, pending("account.conversation")[1], landed)
       tryCompare(service, "conversationProjection", landed)
     }
-    // A source that reads the same as the last one asked for — a new object
-    // with nothing different in it, which is what every unified snapshot and
-    // composed thread produces — asks for nothing.
     function test_an_unchanged_source_does_not_ask_again() {
       service.projectedRail = "never"
       service.scheduleConversationProjection()
       tryVerify(function() { return pending("account.conversation").length === 1 })
-      service.conversationSourceChanged()
-      service.conversationSourceChanged()
+      service.conversationSourceKeyChanged()
+      service.conversationSourceKeyChanged()
       wait(1)
       compare(pending("account.conversation").length, 1)
       service.projectedSource = ""
-      service.conversationSourceChanged()
+      service.conversationSourceKeyChanged()
       tryVerify(function() { return pending("account.conversation").length === 2 })
     }
   }

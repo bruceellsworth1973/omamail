@@ -4,6 +4,7 @@ Required when touching message HTML, images, direction or outgoing MIME.
 
 ## HTML and resources
 
+- The message is drawn on a fixed light page (`#ececec`) with dark text (`#1f2328`), blue links (`#0969da`) and grey quotes (`#59636e`) in Adwaita Sans, declared once as the `canvas*Color` properties of `MessageReader.qml`; the rest of the window follows the Omarchy theme.
 - Qt rich text can fetch resources, ignores `display:none`, and can draw stylesheet text. Sanitize before handing HTML to it: tokenize → tree → clean → serialize. Regex tag matching fails on quoted `>` characters. Do not turn this intentionally limited parser into an HTML5 tree builder that rearranges sender content.
 - Keep `MAX_TREE_DEPTH`: recursive tree walks run on the shell's GUI thread. Sanitize once per message; derive formatted, reading and fallback plain-text views from that result. Cache sender HTML, not sanitizer output, so fixes apply to cached mail.
 - Reading mode builds a fresh tree with text, checked `href`/`src`, and capped numeric image dimensions only. Do not copy sender class/style/color/alignment/background attributes.

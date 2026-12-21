@@ -81,7 +81,7 @@ Item {
       property var auth
       property var backend: fixture
       property bool backendCanDiscoverCalendars: true
-      property var accountSummaries: [{id: "outlook:alice@example.test", calendarProvider: "microsoft", signedIn: true}]
+      property var accountDirectory: [{id: "outlook:alice@example.test", calendarProvider: "microsoft", signedIn: true}]
       function findAccount(accountId) {
         return accountId === auth.accountId ? {providerId: "outlook", auth: auth} : null
       }

@@ -94,6 +94,10 @@ function answer(method, params) {
   // Default to a cache miss; cache-hit tests supply an explicit resource.
   if (method === "cache.resourceRead" || method === "message.prepareCached") return null
   if (method === "cache.resourcePut") return { stored: true }
+  if (method === "calendar.watch") return { watching: (params.sources || []).length }
+  if (method === "calendar.unwatch") return { unwatched: true }
+  if (method === "calendar.discover") return { provider: "", accountId: params.accountId, calendars: [] }
+  if (method === "hooks.run") return { started: [] }
   var now = new Date(params.now === undefined ? Date.now() : params.now)
   if (method === "message.compose") return Mail.buildSendPayload(params.fields)
   if (method === "message.summarize") return summary(params.message, now)

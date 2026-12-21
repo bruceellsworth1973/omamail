@@ -102,6 +102,7 @@ Item {
     property string recipientContactStatus: ""
     property var auth: null
     property var accountSummaries: []
+    property var accountDirectory: []
     property var mailboxes: []
     property var labels: []
     property var messages: []
