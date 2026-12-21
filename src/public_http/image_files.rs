@@ -33,8 +33,7 @@ fn file_url(path: &Path) -> String {
     url
 }
 
-fn image_directory() -> Result<&'static Path, &'static str> {
-    let directory = IMAGE_DIRECTORY.as_deref().ok_or("public_image_store_unavailable")?;
+fn prepare_image_directory(directory: &Path) -> Result<(), &'static str> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
@@ -46,10 +45,15 @@ fn image_directory() -> Result<&'static Path, &'static str> {
     }
     #[cfg(not(unix))]
     std::fs::create_dir_all(directory).map_err(|_| "public_image_store_unavailable")?;
-    Ok(directory)
+    Ok(())
 }
 
 pub fn store(data_uri: &str) -> Result<String, &'static str> {
+    let directory = IMAGE_DIRECTORY.as_deref().ok_or("public_image_store_unavailable")?;
+    store_in(directory, data_uri)
+}
+
+fn store_in(directory: &Path, data_uri: &str) -> Result<String, &'static str> {
     let (head, payload) = data_uri.split_once(',').ok_or("public_image_refused")?;
     let mime = head
         .strip_prefix("data:")
@@ -66,7 +70,7 @@ pub fn store(data_uri: &str) -> Result<String, &'static str> {
         "{}.{extension}",
         digest.iter().map(|b| format!("{b:02x}")).collect::<String>()
     );
-    let directory = image_directory()?;
+    prepare_image_directory(directory)?;
     let path = directory.join(&name);
     if !path.is_file() {
         let staging = directory.join(format!(".{name}.{}", std::process::id()));
@@ -91,9 +95,12 @@ pub fn store(data_uri: &str) -> Result<String, &'static str> {
 }
 
 pub fn is_stored(value: &str) -> bool {
-    let Some(directory) = IMAGE_DIRECTORY.as_deref() else {
-        return false;
-    };
+    IMAGE_DIRECTORY
+        .as_deref()
+        .is_some_and(|directory| is_stored_in(directory, value))
+}
+
+fn is_stored_in(directory: &Path, value: &str) -> bool {
     let prefix = file_url(directory) + "/";
     let Some(name) = value.strip_prefix(&prefix) else {
         return false;
@@ -114,5 +121,81 @@ pub fn clear() {
         for entry in entries.flatten() {
             let _ = std::fs::remove_file(entry.path());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch_images(name: &str) -> PathBuf {
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("omamail-image-files-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root).unwrap();
+        root.join("images")
+    }
+
+    #[test]
+    fn fetched_image_is_written_once_as_a_private_file_named_by_its_digest() {
+        let directory = scratch_images("store");
+        let png = [0x89u8, b'P', b'N', b'G', 1, 2, 3];
+        let data_uri = format!("data:image/png;base64,{}", STANDARD.encode(png));
+        let url = store_in(&directory, &data_uri).unwrap();
+        let expected_name = format!(
+            "{}.png",
+            Sha256::digest(png)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        let path = directory.join(&expected_name);
+        assert_eq!(url, format!("file://{}", path.display()));
+        assert_eq!(std::fs::read(&path).unwrap(), png);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            assert_eq!(
+                std::fs::metadata(&directory).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+        }
+        assert_eq!(store_in(&directory, &data_uri).unwrap(), url);
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+        assert!(is_stored_in(&directory, &url));
+        std::fs::remove_dir_all(directory.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn only_raster_data_uris_are_stored_and_only_stored_files_are_accepted() {
+        let directory = scratch_images("refuse");
+        for refused in [
+            "data:image/svg+xml;base64,PHN2Zz4=",
+            "data:text/html;base64,PGI+",
+            "data:image/png,plain",
+            "data:image/png;base64,***",
+            "https://example.org/a.png",
+        ] {
+            assert_eq!(store_in(&directory, refused), Err("public_image_refused"), "{refused}");
+        }
+        let url = store_in(&directory, "data:image/gif;base64,R0lGODlh").unwrap();
+        let outside = std::env::temp_dir().join("x.gif");
+        let missing = format!("file://{}/{}.png", directory.display(), "0".repeat(64));
+        for foreign in [
+            format!("file://{}", outside.display()),
+            missing,
+            url.replace(".gif", ".svg"),
+            format!("{url}/../../etc/passwd"),
+        ] {
+            assert!(!is_stored_in(&directory, &foreign), "{foreign}");
+        }
+        assert!(is_stored_in(&directory, &url));
+        std::fs::remove_dir_all(directory.parent().unwrap()).unwrap();
     }
 }

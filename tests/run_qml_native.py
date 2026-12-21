@@ -20,9 +20,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix='omamail-native-qml-') as directory:
         directory=Path(directory)
         env=dict(os.environ,HOME=str(directory/'home'),XDG_CONFIG_HOME=str(directory/'config'),
-                 XDG_CACHE_HOME=str(directory/'cache'),XDG_DATA_HOME=str(directory/'data'),XDG_STATE_HOME=str(directory/'state'),
+                 XDG_CACHE_HOME=str(directory/'cache'),XDG_DATA_HOME=str(directory/'data'),XDG_STATE_HOME=str(directory/'state'),XDG_RUNTIME_DIR=str(directory/'runtime'),
                  QT_QPA_PLATFORM='offscreen',QT_QUICK_BACKEND='software',QT_QPA_PLATFORMTHEME='',GSETTINGS_BACKEND='memory')
-        for name in ['home','config','cache','data','state']:(directory/name).mkdir()
+        for name in ['home','config','cache','data','state','runtime']:(directory/name).mkdir(mode=0o700)
+        for name in ['DISPLAY','WAYLAND_DISPLAY','DBUS_SESSION_BUS_ADDRESS']:env.pop(name,None)
+        env['QT_NO_XDG_DESKTOP_PORTAL']='1'
         backend=subprocess.Popen([str(Path.home()/'.cache/cargo-build/omamail/debug/omamail'),'serve'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env)
         lock=threading.Lock()
         secret=secrets.token_urlsafe(24)

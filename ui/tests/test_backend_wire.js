@@ -192,3 +192,27 @@ for(const id of ['__proto__','constructor','toString']) {
     assert.strictEqual(run.replies[0].result,'still correlated')
   }
 }
+
+{
+  const accepted = [
+    { jsonrpc: "2.0", method: "calendar.changed", params: { sources: ["google:a", "caldav:b"] } },
+    { jsonrpc: "2.0", method: "calendar.watchFailed", params: { failures: [{ sourceId: "google:a", error: "calendar_timeout" }] } },
+    { jsonrpc: "2.0", method: "calendar.listChanged", params: { accountIds: ["a@example.org"] } },
+    { jsonrpc: "2.0", method: "agent.jobsChanged", params: { ids: ["0123456789abcdef0123456789abcdef"] } }
+  ]
+  for (const value of accepted) deepEqual(wire.notification(JSON.stringify(value)), value)
+  const refused = [
+    { jsonrpc: "2.0", method: "calendar.changed", params: { sources: "google:a" } },
+    { jsonrpc: "2.0", method: "calendar.changed", params: { sources: [1] } },
+    { jsonrpc: "2.0", method: "calendar.changed", params: { sources: [], extra: true } },
+    { jsonrpc: "2.0", method: "calendar.watchFailed", params: { failures: [{ sourceId: "a" }] } },
+    { jsonrpc: "2.0", method: "calendar.watchFailed", params: { failures: [null] } },
+    { jsonrpc: "2.0", method: "calendar.listChanged", params: { accountIds: [null] } },
+    { jsonrpc: "2.0", method: "agent.jobsChanged", params: {} },
+    { jsonrpc: "2.0", method: "agent.jobsChanged", params: { ids: [7] } },
+    { jsonrpc: "2.0", id: "x", method: "calendar.changed", params: { sources: [] } },
+    { jsonrpc: "2.0", method: "calendar.removed", params: { sources: [] } }
+  ]
+  for (const value of refused) assert.strictEqual(wire.notification(JSON.stringify(value)), null, JSON.stringify(value))
+  console.log("test_backend_wire.js calendar and agent notifications ok")
+}

@@ -340,4 +340,30 @@ mod expansion_tests {
         let params = json!({"thread":{"memberIds":vec!["a";2000]},"summaries":{"a":{"from":{"display":"x".repeat(4*1024*1024)}}},"conversations":true});
         assert_eq!(request(&params), Err("conversation_limit"));
     }
+    #[test]
+    fn projection_says_whether_it_changed_the_thread_or_summaries() {
+        let settled = request(&base()).unwrap();
+        let mut again = base();
+        again["thread"] = settled["thread"].clone();
+        again["summaries"] = settled["summaries"].clone();
+        let unchanged = request(&again).unwrap();
+        assert_eq!(unchanged["threadChanged"], false);
+        assert_eq!(unchanged["summariesChanged"], false);
+
+        let mut merged = again.clone();
+        merged["operation"] = json!("merge");
+        merged["additions"] = json!({"b":{"id":"b","labelIds":["INBOX"]}});
+        let added = request(&merged).unwrap();
+        assert_eq!(added["threadChanged"], false);
+        assert_eq!(added["summariesChanged"], true);
+        assert_eq!(added["summaries"]["b"]["id"], "b");
+
+        let mut moved = again.clone();
+        moved["operation"] = json!("select");
+        moved["selectedId"] = json!("z");
+        moved["summary"] = json!({"id":"z","thread":{"id":"u","memberIds":["y","z"]}});
+        let replaced = request(&moved).unwrap();
+        assert_eq!(replaced["threadChanged"], true);
+        assert_eq!(replaced["thread"]["memberIds"], json!(["y", "z"]));
+    }
 }

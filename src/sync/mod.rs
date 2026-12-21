@@ -816,6 +816,38 @@ mod tests {
         sync.shutdown().await;
     }
 
+    #[tokio::test]
+    async fn a_provider_mailbox_state_is_the_fingerprint_and_is_reported() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let sync = Sync::with_checker(Arc::new(move |_, _| {
+            let n = count.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                Ok(match n {
+                    0 | 1 => json!({"estimate":1,"messages":[{"id":"a"}],"fingerprint":"history-7","mailboxState":true}),
+                    2 => json!({"estimate":1,"messages":[{"id":"a"}],"fingerprint":"history-9","mailboxState":true}),
+                    _ => json!({"estimate":1,"messages":[{"id":"a"}]}),
+                })
+            })
+        }));
+        let mut events = sync.subscribe();
+        sync.watch("one".into(), "".into(), 30).await.unwrap();
+        let first = event(&mut events).await.value["params"].clone();
+        assert_eq!(first["fingerprint"], "history-7");
+        assert_eq!(first["mailboxState"], true);
+        for expected in ["history-7", "history-9"] {
+            sync.call("mail.check", &json!({"accountId":"one"})).await.unwrap();
+            let next = event(&mut events).await.value["params"].clone();
+            assert_eq!(next["fingerprint"], expected);
+            assert_eq!(next["mailboxState"], true);
+        }
+        sync.call("mail.check", &json!({"accountId":"one"})).await.unwrap();
+        let previews = event(&mut events).await.value["params"].clone();
+        assert_eq!(previews["mailboxState"], false);
+        assert_ne!(previews["fingerprint"], "history-9");
+        assert_eq!(previews["fingerprint"].as_str().unwrap().len(), 64);
+        sync.shutdown().await;
+    }
+
     struct Active(Arc<AtomicUsize>);
     impl Drop for Active {
         fn drop(&mut self) {

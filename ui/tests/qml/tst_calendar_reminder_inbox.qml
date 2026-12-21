@@ -146,5 +146,43 @@ Item {
       backend.callbacks[0]({},"")
       verify(!panel.visible)
     }
+    function reminderPolls() {
+      var found = []
+      for (var i = 0; i < backend.calls.length; i++)
+        if (backend.calls[i].method === "calendar.reminders" && backend.calls[i].args.operation === "poll")
+          found.push(i)
+      return found
+    }
+    function reminderController(reminders) {
+      var kids = reminders.children
+      for (var i = 0; i < kids.length; i++) if (kids[i].reminderMode === true) return kids[i]
+      return null
+    }
+    function test_polls_wake_at_the_next_due_time_and_after_an_action() {
+      var reminders = createTemporaryObject(reminderComponent, panel)
+      verify(reminders !== null)
+      var calendars = reminderController(reminders)
+      verify(calendars !== null)
+      calendars.sourcesLoaded = true
+      calendars.loading = false
+      wait(20)
+      backend.calls = []; backend.callbacks = []
+      reminders.poll()
+      compare(reminderPolls().length, 1)
+      backend.callbacks[reminderPolls()[0]]({ notifications: [], nextDue: Date.now() + 200 }, "")
+      compare(reminderPolls().length, 1, "nothing is asked before the next reminder is due")
+      tryCompare(reminderPolls(), "length", 2, 2000, "the next due time wakes a poll")
+      backend.callbacks[reminderPolls()[1]]({ notifications: [], nextDue: null }, "")
+      wait(400)
+      compare(reminderPolls().length, 2, "with nothing still to come, nothing wakes")
+      var notice = reminders.inbox.receive(record())
+      verify(reminders.inbox.action(notice.key, "dismiss", notice.noticeId))
+      var actionCall = -1
+      for (var i = 0; i < backend.calls.length; i++)
+        if (backend.calls[i].args.operation === "dismiss") actionCall = i
+      verify(actionCall >= 0)
+      backend.callbacks[actionCall]({}, "")
+      tryCompare(reminderPolls(), "length", 3, 1000, "a saved action polls again at once")
+    }
   }
 }

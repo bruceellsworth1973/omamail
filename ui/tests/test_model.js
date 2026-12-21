@@ -1902,3 +1902,24 @@ deepEqual(model.unavailableActions({ archive: true, star: true }), ["move"])
   for (const verb of ["archive", "unarchive", "trash", "untrash"])
     assert.ok(!/\.\.\.$/.test(model.actionName(verb)), verb + " opens nothing")
 }
+
+{
+  const rows = Array.from({ length: 50 }, (_, i) => ({ id: "m" + i }))
+  rows.push({ id: "m7" })
+  assert.strictEqual(model.indexById(rows, "m0"), 0)
+  assert.strictEqual(model.indexById(rows, "m49"), 49)
+  assert.strictEqual(model.indexById(rows, "m7"), 7, "the first row with an id wins")
+  assert.strictEqual(model.indexById(rows, "missing"), -1)
+  assert.strictEqual(model.indexById(null, "m0"), -1)
+  assert.strictEqual(model.indexById({ length: 1, 0: { id: "m0" } }, "m0"), -1)
+  const swapped = rows[3]
+  rows[3] = rows[4]
+  rows[4] = swapped
+  assert.strictEqual(model.indexById(rows, "m3"), 4, "a reordered array is indexed again")
+  assert.strictEqual(model.indexById(rows, "m4"), 3)
+  rows.push({ id: "m50" })
+  assert.strictEqual(model.indexById(rows, "m50"), 51, "a grown array is indexed again")
+  const other = [{ id: "m50" }]
+  assert.strictEqual(model.indexById(other, "m50"), 0, "each array has its own index")
+  console.log("test_model.js indexById ok")
+}

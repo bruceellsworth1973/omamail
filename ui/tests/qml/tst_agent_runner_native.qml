@@ -18,6 +18,7 @@ Item {
       property bool holdStatus: false
       property var statuses: []
       property var projection: ({byMessage:{},anyActive:false,activeIds:[],finishedIds:[],attention:false,attentionByMessage:{},newlyFinished:[]})
+      signal notification(string method, var params)
       function call(method, params, callback) {
         if (method === "agent.providerStatus") {
           if (holdStatus) statuses = statuses.concat([{params:params,callback:callback}])
@@ -224,6 +225,27 @@ Item {
       verify(!runner.start("no backend"))
       verify(!runner.cancelById("one"))
       verify(!runner.forget("one"))
+    }
+    function requested(method) {
+      return bridge.requests.filter(function(request) { return request.method === method }).length
+    }
+    function test_job_change_notifications_refresh_the_list_and_the_shown_job_only() {
+      runner.show("job-a")
+      compare(requested("agent.jobShow"), 1)
+      bridge.finish(0, {job:{id:"job-a"},output:"first",transcript:[],proposals:[]})
+      compare(runner.shownOutput, "first")
+      bridge.requests = []
+      bridge.notification("mail.updated", {ids:["job-a"]})
+      compare(bridge.requests.length, 0, "other notifications are not job changes")
+      bridge.notification("agent.jobsChanged", {ids:["job-b"]})
+      compare(requested("agent.jobsList"), 1)
+      compare(requested("agent.jobShow"), 0, "another job's change leaves the shown job alone")
+      bridge.notification("agent.jobsChanged", {ids:["job-b", "job-a"]})
+      compare(requested("agent.jobShow"), 1, "the shown job is read again")
+      var show = bridge.requests.filter(function(request) { return request.method === "agent.jobShow" })[0]
+      compare(show.params.id, "job-a")
+      show.callback({job:{id:"job-a"},output:"second",transcript:[],proposals:[]}, "")
+      compare(runner.shownOutput, "second")
     }
   }
 }

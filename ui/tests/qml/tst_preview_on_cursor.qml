@@ -226,6 +226,49 @@ Item {
       compare(scope.keyContext, "reader")
     }
 
+    function test_hover_during_keyboard_scrolling_cannot_pull_back_the_cursor() {
+      var messages = []
+      for (var i = 1; i <= 40; i++) {
+        var row = Object.assign({}, mailService.initialMessages[0])
+        row.id = "m" + i
+        messages.push(row)
+      }
+      mailService.messages = messages
+      var list = having(app, function(it) { return typeof it.revealRow === "function" })
+      verify(list)
+      list.positionViewAtBeginning()
+      waitForRendering(list)
+      var startY = list.contentY
+      app.cursorId = ""
+      var firstRow = having(list, function(it) { return it.summary !== undefined && it.summary.id === "m1" })
+      verify(firstRow)
+      var pointer = firstRow.mapToItem(list, firstRow.width / 2, firstRow.height / 2)
+      mouseMove(list, pointer.x, pointer.y)
+      mouseMove(list, pointer.x + 1, pointer.y)
+      function hovered() {
+        return having(list, function(it) { return it.summary !== undefined && it.hot && !it.hasCursor })
+      }
+      tryVerify(function() { return hovered() !== null })
+      var first = hovered().summary.id
+      var scope = having(app, function(it) { return it.keyContext !== undefined })
+      scope.applyContextFocus()
+      for (i = 1; i <= 30; i++) {
+        keyClick(Qt.Key_J)
+        waitForRendering(list)
+        mouseMove(list, pointer.x + i % 2, pointer.y)
+        compare(app.cursorId, "m" + i)
+      }
+      verify(list.contentY > startY, "keyboard navigation actually scrolled the list")
+      var otherRow = having(list, function(it) { return it.summary !== undefined && it.summary.id === "m25" })
+      verify(otherRow)
+      verify(otherRow.summary.id !== first)
+      mouseMove(otherRow, otherRow.width / 2, otherRow.height / 2)
+      tryCompare(otherRow, "hot", true)
+      compare(app.cursorId, "m30", "hovering a new row must not select it")
+      compare(mailService.selectedId, "m30")
+      mouseMove(list, -10, -10)
+    }
+
     function test_j_opens_without_waiting_for_an_event_loop_or_dwell() {
       mailService.previewOnCursor = false
       mailService.markReadDelaySec = 30

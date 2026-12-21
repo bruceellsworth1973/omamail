@@ -121,3 +121,77 @@ fn collect_id(bytes: &[u8], ids: &mut BTreeSet<String>) {
         ids.insert(id.to_owned());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn announced_job_writes_reach_subscribers_as_one_deduplicated_batch() {
+        let store_path = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("omamail-job-updates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&store_path);
+        std::fs::create_dir(&store_path).unwrap();
+        let socket = UnixDatagram::bind(socket_path(&store_path)).unwrap();
+        let (notifications, mut subscriber) = broadcast::channel(8);
+        let relay = tokio::spawn(relay_updates(socket, socket_path(&store_path), notifications));
+        let first = "0123456789abcdef0123456789abcdef";
+        let second = "fedcba9876543210fedcba9876543210";
+        announce(&store_path, second);
+        announce(&store_path, "not-a-job-id");
+        announce(&store_path, first);
+        announce(&store_path, second);
+        let event = tokio::time::timeout(Duration::from_secs(2), subscriber.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            event,
+            json!({"jsonrpc":"2.0","method":"agent.jobsChanged","params":{"ids":[first,second]}})
+        );
+        announce(&store_path, "not-a-job-id");
+        announce(&store_path, first);
+        let next = tokio::time::timeout(Duration::from_secs(2), subscriber.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(next["params"]["ids"], json!([first]));
+        relay.abort();
+        std::fs::remove_dir_all(&store_path).unwrap();
+    }
+
+    #[test]
+    fn store_announces_job_and_display_writes_and_nothing_else() {
+        let base = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("omamail-job-announce-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir(&base).unwrap();
+        let store = super::super::storage::Store::open_at(&base).unwrap();
+        let listener = std::os::unix::net::UnixDatagram::bind(socket_path(store.path())).unwrap();
+        listener
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        let id = "0123456789abcdef0123456789abcdef";
+        store.create(id).unwrap();
+        let mut datagram = [0u8; 128];
+        store.write_json(id, "job.json", &json!({"id":id})).unwrap();
+        let length = listener.recv(&mut datagram).unwrap();
+        assert_eq!(&datagram[..length], id.as_bytes());
+        store.write_json(id, "display.json", &json!({})).unwrap();
+        let length = listener.recv(&mut datagram).unwrap();
+        assert_eq!(&datagram[..length], id.as_bytes());
+        for name in ["context.json", "proposals.json"] {
+            store.write_json(id, name, &json!({})).unwrap();
+        }
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            listener.recv(&mut datagram).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+}

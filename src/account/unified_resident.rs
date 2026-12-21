@@ -51,3 +51,73 @@ pub fn apply(p: &Value) -> Result<Value, &'static str> {
     }
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn message(id: &str, date: i64) -> Value {
+        json!({"id":id,"threadId":"","date":date,"subject":id,"labelIds":["INBOX"]})
+    }
+
+    fn merged_ids(result: &Value) -> Vec<String> {
+        result["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn unchanged_lists_stay_resident_and_an_unchanged_merge_sends_no_rows() {
+        let first = apply(&json!({"sources":[
+            {"id":"a@example.org","messagesRevision":1,"messages":[message("1",30),message("2",10)]},
+            {"id":"b@example.org","messagesRevision":4,"messages":[message("1",20)]}
+        ]}))
+        .unwrap();
+        let ids = merged_ids(&first);
+        assert_eq!(ids.len(), 3);
+        assert!(ids[0].starts_with("a@example.org") && ids[0].ends_with('1'));
+        assert!(ids[1].starts_with("b@example.org"));
+        assert!(ids[2].starts_with("a@example.org") && ids[2].ends_with('2'));
+        let revision = first["mergeRevision"].as_u64().unwrap();
+
+        let resent = apply(&json!({"mergeRevision":revision,"sources":[
+            {"id":"a@example.org","messagesRevision":1},
+            {"id":"b@example.org","messagesRevision":4}
+        ]}))
+        .unwrap();
+        assert_eq!(resent["mergeRevision"], revision);
+        assert!(resent.get("messages").is_none());
+
+        let changed = apply(&json!({"mergeRevision":revision,"sources":[
+            {"id":"a@example.org","messagesRevision":1},
+            {"id":"b@example.org","messagesRevision":5,"messages":[message("1",20),message("3",40)]}
+        ]}))
+        .unwrap();
+        assert_eq!(changed["mergeRevision"], revision + 1);
+        let changed_ids = merged_ids(&changed);
+        assert_eq!(changed_ids.len(), 4);
+        assert!(changed_ids[0].starts_with("b@example.org") && changed_ids[0].ends_with('3'));
+
+        assert_eq!(
+            apply(&json!({"sources":[{"id":"b@example.org","messagesRevision":4}]})),
+            Err("model_source_unknown")
+        );
+        assert_eq!(
+            apply(&json!({"sources":[{"id":"c@example.org","messagesRevision":1}]})),
+            Err("model_source_unknown")
+        );
+
+        let dropped = apply(&json!({"sources":[
+            {"id":"a@example.org","messagesRevision":1}
+        ]}))
+        .unwrap();
+        assert_eq!(merged_ids(&dropped).len(), 2);
+        assert_eq!(
+            apply(&json!({"sources":[{"id":"b@example.org","messagesRevision":5}]})),
+            Err("model_source_unknown")
+        );
+    }
+}

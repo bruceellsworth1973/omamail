@@ -57,9 +57,13 @@ fn no_arguments_print_help_without_starting_a_gui() {
 #[test]
 fn serve_runs_the_persistent_backend() {
     let fixture = mail_list_fixture(9, false);
+    fs::create_dir_all(fixture.0.join("state")).unwrap();
+    fs::create_dir_all(fixture.0.join("runtime")).unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_omamail"))
         .arg("serve")
         .env("OMAMAIL_INTEGRATION_HOME", &fixture.0)
+        .env("XDG_STATE_HOME", fixture.0.join("state"))
+        .env("XDG_RUNTIME_DIR", fixture.0.join("runtime"))
         .env_remove("HOME")
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("XDG_CACHE_HOME")
@@ -1280,6 +1284,7 @@ async fn real_smtp_send(generic: bool, acknowledge: bool, owner: bool, crash: bo
             .env("OMAMAIL_INTEGRATION_HOME", &fixture.0)
             .env("XDG_CONFIG_HOME", fixture.0.join("config"))
             .env("XDG_STATE_HOME", fixture.0.join("state"))
+            .env("XDG_RUNTIME_DIR", fixture.0.join("state"))
             .env("XDG_CACHE_HOME", fixture.0.join("cache"))
             .env("HOME", fixture.0.join("home"))
             .env("PATH", fixture.0.join("bin"))

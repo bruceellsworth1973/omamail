@@ -67,3 +67,35 @@ assert.strictEqual(calendar.timeRangeLabel(at(23, 30), at(0, 15, 2), "h:mm AP"),
 assert.strictEqual(calendar.timeRangeLabel(at(11, 30), at(12, 15), "h:mm AP"), "11:30 AM–12:15 PM")
 
 console.log("test_calendar_time.js: all assertions passed")
+
+{
+  const days = calendar.monthDays(2026, 2, 1).slice(0, 14)
+  const ms = (day, hour, minute) => new Date(days[day].year, days[day].month, days[day].day, hour, minute || 0).getTime()
+  const event = (summary, startDay, startHour, endDay, endHour) =>
+    ({ summary, start: { ms: ms(startDay, startHour) }, end: endDay === null ? null : { ms: ms(endDay, endHour) } })
+  const before = { summary: "before", start: { ms: days[0].startMs - 7200000 }, end: { ms: days[0].startMs - 3600000 } }
+  const spanning = event("spanning", 1, 22, 3, 2)
+  const toMidnight = event("to midnight", 4, 23, 5, 0)
+  const instant = event("instant", 6, 9, null)
+  const lateB = event("b late", 2, 15, 2, 16)
+  const earlyA = event("a early", 2, 8, 2, 9)
+  const sameStart = event("a same", 2, 15, 2, 17)
+  const after = { summary: "after", start: { ms: days[13].endMs }, end: { ms: days[13].endMs + 3600000 } }
+  const index = calendar.eventsByDay([spanning, lateB, before, toMidnight, instant, earlyA, after, sameStart, null, {}], days)
+  const names = iso => index[iso].map(e => e.summary)
+  assert.deepStrictEqual(Object.keys(index), days.map(day => day.isoDate), "every shown day has a bucket")
+  assert.deepStrictEqual(names(days[0].isoDate), [])
+  assert.deepStrictEqual(names(days[1].isoDate), ["spanning"])
+  assert.deepStrictEqual(names(days[2].isoDate), ["spanning", "a early", "a same", "b late"],
+    "a day lists events by start, then summary")
+  assert.deepStrictEqual(names(days[3].isoDate), ["spanning"])
+  assert.deepStrictEqual(names(days[4].isoDate), ["to midnight"])
+  assert.deepStrictEqual(names(days[5].isoDate), [], "an event ending at midnight stays off the next day")
+  assert.deepStrictEqual(names(days[6].isoDate), ["instant"])
+  assert.deepStrictEqual(names(days[13].isoDate), [])
+  const all = [spanning, lateB, before, toMidnight, instant, earlyA, after, sameStart]
+  for (const day of days)
+    assert.deepStrictEqual(names(day.isoDate), calendar.eventsOnDay(all, day).map(e => e.summary), day.isoDate)
+  assert.deepStrictEqual(calendar.eventsByDay([spanning], []), {})
+}
+console.log("test_calendar_time.js: day index assertions passed")
