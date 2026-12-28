@@ -396,38 +396,179 @@ fn decode_part(part: &Value) -> Result<String> {
         .unwrap_or_else(|| "utf-8".into());
     Ok(decode(&charset, &bytes64(data)))
 }
-fn walk(
-    part: &Value,
-    depth: usize,
-    budget: &mut usize,
-    plain: &mut String,
-    html: &mut String,
-    files: &mut Vec<Value>,
-) -> Result<()> {
-    if depth > 12 {
-        return Ok(());
+fn media(part: &Value) -> String {
+    text(&part["mimeType"])
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+}
+pub(crate) fn content_id(value: &str) -> String {
+    value
+        .trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim()
+        .to_ascii_lowercase()
+}
+fn attribute(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+#[derive(Default)]
+struct Segment {
+    plain: Option<String>,
+    html: Option<String>,
+    image: bool,
+}
+struct Parts {
+    budget: usize,
+    files: Vec<Value>,
+    images: Vec<Value>,
+}
+fn file(part: &Value) -> Value {
+    json!({"filename":decoded_header(if text(&part["filename"]).is_empty(){"attachment"}else{text(&part["filename"])}),"mimeType":if text(&part["mimeType"]).is_empty(){"application/octet-stream"}else{text(&part["mimeType"])},"size":number(&part["body"]["size"]).floor().max(0.0) as u64,"attachmentId":text(&part["body"]["attachmentId"])})
+}
+fn embed(part: &Value, parts: &mut Parts, resource: bool) -> Segment {
+    let mut cid = content_id(&part_header(part, "Content-ID"));
+    if cid.is_empty() {
+        cid = format!("omamail-part-{}", parts.images.len() + 1);
     }
-    if *budget == 0 {
+    let attachment_id = text(&part["body"]["attachmentId"]);
+    if !resource && !attachment_id.is_empty() && !text(&part["filename"]).is_empty() {
+        parts.files.push(file(part));
+    }
+    parts.images.push(json!({"contentId":cid,"attachmentId":attachment_id,"data":if attachment_id.is_empty(){text(&part["body"]["data"])}else{""}}));
+    Segment {
+        plain: None,
+        html: Some(format!("<img src=\"cid:{}\">", attribute(&cid))),
+        image: true,
+    }
+}
+fn body_inner(html: &str) -> &str {
+    static BODY: OnceLock<Regex> = OnceLock::new();
+    BODY.get_or_init(|| Regex::new(r"(?is)<body[^>]*>(.*)</body\s*>").unwrap())
+        .captures(html)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str())
+        .unwrap_or(html)
+}
+fn escaped_plain(plain: &str) -> String {
+    plain
+        .replace("\r\n", "\n")
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('\n', "<br>")
+}
+fn join(mut segments: Vec<Segment>) -> Segment {
+    if segments.len() <= 1 {
+        return segments.pop().unwrap_or_default();
+    }
+    let words: Vec<&Segment> = segments.iter().filter(|s| !s.image).collect();
+    let plain = (!words.is_empty() && words.iter().all(|s| s.plain.is_some())).then(|| {
+        words
+            .iter()
+            .filter_map(|s| s.plain.as_deref())
+            .map(|s| s.trim_end_matches(['\r', '\n']))
+            .collect::<Vec<_>>()
+            .join("\n")
+    });
+    let html = segments.iter().any(|s| s.html.is_some()).then(|| {
+        segments
+            .iter()
+            .map(|s| match (&s.html, &s.plain) {
+                (Some(html), _) => format!("<div>{}</div>", body_inner(html)),
+                (None, Some(plain)) => format!("<div>{}</div>", escaped_plain(plain)),
+                (None, None) => String::new(),
+            })
+            .collect::<String>()
+    });
+    Segment {
+        plain,
+        html,
+        image: segments.iter().all(|s| s.image),
+    }
+}
+fn segments(part: &Value, depth: usize, parts: &mut Parts, resource: bool) -> Result<Vec<Segment>> {
+    if depth > 12 {
+        return Ok(vec![]);
+    }
+    if parts.budget == 0 {
         return Err("too_many_mime_parts");
     }
-    *budget -= 1;
+    parts.budget -= 1;
     let is_attachment = attachment(part);
     if is_attachment && !text(&part["body"]["attachmentId"]).is_empty() {
-        files.push(json!({"filename":decoded_header(if text(&part["filename"]).is_empty(){"attachment"}else{text(&part["filename"])}),"mimeType":if text(&part["mimeType"]).is_empty(){"application/octet-stream"}else{text(&part["mimeType"])},"size":number(&part["body"]["size"]).floor().max(0.0) as u64,"attachmentId":text(&part["body"]["attachmentId"])}));
+        parts.files.push(file(part));
     }
+    let kind = media(part);
     if let Some(children) = part["parts"].as_array().filter(|p| !p.is_empty()) {
-        for child in children {
-            walk(child, depth + 1, budget, plain, html, files)?;
+        let mut found = Vec::with_capacity(children.len());
+        for (index, child) in children.iter().enumerate() {
+            let related = kind == "multipart/related" && index > 0;
+            found.push(segments(child, depth + 1, parts, resource || related)?);
         }
-    } else if !is_attachment {
-        let mime = text(&part["mimeType"]).to_ascii_lowercase();
-        if plain.is_empty() && mime.starts_with("text/plain") {
-            *plain = decode_part(part)?;
-        } else if html.is_empty() && mime.starts_with("text/html") {
-            *html = decode_part(part)?;
+        if is_attachment {
+            return Ok(vec![]);
         }
+        return Ok(match kind.as_str() {
+            "multipart/alternative" => {
+                let choices: Vec<Segment> = found.into_iter().map(join).collect();
+                vec![Segment {
+                    plain: choices.iter().find_map(|s| s.plain.clone()),
+                    html: choices.iter().rev().find_map(|s| s.html.clone()),
+                    image: false,
+                }]
+            }
+            "multipart/related" => found.into_iter().next().unwrap_or_default(),
+            _ => found.into_iter().flatten().collect(),
+        });
     }
-    Ok(())
+    if is_attachment {
+        return Ok(vec![]);
+    }
+    if embedded_image(part) {
+        return Ok(vec![embed(part, parts, resource)]);
+    }
+    Ok(match kind.as_str() {
+        "text/plain" => vec![Segment {
+            plain: Some(decode_part(part)?),
+            ..Segment::default()
+        }],
+        "text/html" => vec![Segment {
+            html: Some(decode_part(part)?),
+            ..Segment::default()
+        }],
+        _ => vec![],
+    })
+}
+struct Body {
+    plain: String,
+    html: String,
+    files: Vec<Value>,
+    images: Vec<Value>,
+}
+fn body(message: &Value) -> Result<Body> {
+    let mut parts = Parts {
+        budget: 4096,
+        files: Vec::new(),
+        images: Vec::new(),
+    };
+    let found = join(segments(&message["payload"], 0, &mut parts, false)?);
+    Ok(Body {
+        plain: found.plain.unwrap_or_default(),
+        html: found.html.unwrap_or_default(),
+        files: parts.files,
+        images: parts.images,
+    })
+}
+pub(crate) fn embedded_images(message: &Value) -> Result<Vec<Value>> {
+    Ok(body(message)?.images)
 }
 // Be conservative: angle-bracket prose is a legitimate plain alternative.
 // Require nested markup, not merely a document-root name or closing tag in text.
@@ -480,17 +621,12 @@ pub(crate) fn prepare_for_render(message: &Value, now: i64) -> Result<Value> {
 }
 
 fn prepare_content(message: &Value, now: i64, read_html: bool) -> Result<Value> {
-    let mut plain = String::new();
-    let mut html = String::new();
-    let mut files = Vec::new();
-    walk(
-        &message["payload"],
-        0,
-        &mut 4096,
-        &mut plain,
-        &mut html,
-        &mut files,
-    )?;
+    let Body {
+        plain,
+        html,
+        files,
+        images: _,
+    } = body(message)?;
     let source = if !plain.is_empty() && !(markup_as_text(&plain) && !html.is_empty()) {
         "plain"
     } else if !html.is_empty() {

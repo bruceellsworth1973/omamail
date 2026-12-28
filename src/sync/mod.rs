@@ -143,11 +143,54 @@ where
     }
 }
 
-/// IMAP and Outlook idle on INBOX; every other provider only polls here (Graph change notifications
-/// need a public endpoint, so Microsoft 365 is poll-only too).
-fn provider_push(account: String, trigger: Arc<Notify>) -> Option<BoxFuture<'static, ()>> {
-    (account.starts_with("imap:") || account.starts_with("outlook:")).then(|| {
-        Box::pin(crate::providers::imap::idle::watch(account, trigger)) as BoxFuture<'static, ()>
+const GMAIL_SENTINEL: Duration = Duration::from_secs(5);
+
+async fn gmail_sentinel(
+    gmail: Arc<crate::providers::gmail::Session>,
+    account: String,
+    trigger: Arc<Notify>,
+) {
+    let mut known = String::new();
+    let mut failing = "";
+    loop {
+        match gmail
+            .call("gmail.profile", &json!({"accountId":account}))
+            .await
+        {
+            Ok(profile) => {
+                let current = profile["historyId"].as_str().unwrap_or("");
+                if !known.is_empty() && !current.is_empty() && current != known {
+                    trigger.notify_one();
+                }
+                if !current.is_empty() {
+                    known = current.to_owned();
+                }
+                failing = "";
+            }
+            Err(error) => {
+                if error != failing {
+                    eprintln!("omamail: gmail change sentinel for {account}: {error}");
+                }
+                failing = error;
+            }
+        }
+        tokio::time::sleep(GMAIL_SENTINEL).await;
+    }
+}
+
+fn provider_push(gmail: Arc<crate::providers::gmail::Session>) -> Push {
+    Arc::new(move |account: String, trigger: Arc<Notify>| {
+        if account.starts_with("imap:") || account.starts_with("outlook:") {
+            return Some(Box::pin(crate::providers::imap::idle::watch(account, trigger))
+                as BoxFuture<'static, ()>);
+        }
+        if ["jmap:", "m365:", "hey:"]
+            .iter()
+            .any(|prefix| account.starts_with(prefix))
+        {
+            return None;
+        }
+        Some(Box::pin(gmail_sentinel(gmail.clone(), account, trigger)) as BoxFuture<'static, ()>)
     })
 }
 
@@ -158,6 +201,7 @@ impl Sync {
         queries: Arc<crate::cache::query::QueryCache>,
     ) -> Self {
         let warm = preload::production(gmail.clone(), jmap.clone(), queries);
+        let push = provider_push(gmail.clone());
         let gmail_mailbox_states: Arc<Mutex<HashMap<String, Value>>> = Arc::default();
         let mut sync = Self::with_checker(Arc::new(move |account, query| {
             let gmail = gmail.clone();
@@ -268,7 +312,7 @@ impl Sync {
         }));
         let inner = Arc::get_mut(&mut sync.inner).unwrap();
         inner.warm = Some(warm);
-        inner.push = Some(Arc::new(provider_push));
+        inner.push = Some(push);
         sync.watch_registry = true;
         sync
     }
@@ -540,7 +584,6 @@ impl Sync {
                             if let Some(warm) = &inner.warm {
                                 let restart = watch.preload.as_ref().is_none_or(|job| {
                                     job.fingerprint != fingerprint
-                                        || job.refresh_due(interval)
                                         || (job.finished()
                                             && !job
                                                 .complete
@@ -1075,22 +1118,6 @@ mod tests {
         })
         .await
         .expect("drop");
-    }
-
-    #[test]
-    fn only_imap_and_outlook_accounts_idle() {
-        // Building the future opens nothing; it is dropped unpolled.
-        for account in ["imap:a@example.org", "outlook:a@example.org"] {
-            assert!(provider_push(account.into(), Arc::new(Notify::new())).is_some());
-        }
-        for account in [
-            "a@example.org",
-            "jmap:a@example.org",
-            "hey:a@example.org",
-            "m365:a@example.org",
-        ] {
-            assert!(provider_push(account.into(), Arc::new(Notify::new())).is_none());
-        }
     }
 
     #[tokio::test]

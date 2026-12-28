@@ -217,9 +217,10 @@ fn image(n: &Node, s: &mut State, ctx: &mut Images<'_>) {
     let rendered = if kind == "remote" {
         ctx.prepared(source)
     } else {
-        source.into()
+        ctx.embedded(source).unwrap_or_else(|| source.into())
     };
-    if (kind == "inline" || (kind == "remote" && ctx.allowed() && !rendered.is_empty()))
+    if ((kind == "inline" && !rendered.is_empty())
+        || (kind == "remote" && ctx.allowed() && !rendered.is_empty()))
         && ctx.admit(&rendered)
     {
         if kind == "remote" {
