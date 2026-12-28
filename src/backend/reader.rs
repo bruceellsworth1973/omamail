@@ -10,6 +10,11 @@ use std::{
 };
 use tokio::sync::Notify;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
+const MAX_EMBEDDED_IMAGES: usize = 64;
+fn embedded_files() -> &'static Mutex<HashMap<String, String>> {
+    static FILES: std::sync::OnceLock<Mutex<HashMap<String, String>>> = std::sync::OnceLock::new();
+    FILES.get_or_init(Default::default)
+}
 #[derive(Default)]
 pub(super) struct ReaderStore {
     entries: VecDeque<Entry>,
@@ -31,6 +36,7 @@ struct Entry {
 }
 struct Prepared {
     source: String,
+    embedded: Value,
     base: Value,
     source_hash: [u8; 32],
     fallback: Option<(Arc<Value>, i64)>,
@@ -204,6 +210,83 @@ impl Session {
         }
         Ok(value)
     }
+    async fn embedded_images(&self, account: &str, id: &str, resource: &Value) -> Value {
+        let images = match message::content::embedded_images(resource) {
+            Ok(images) => images,
+            Err(error) => {
+                eprintln!("omamail: embedded images of {account}/{id}: {error}");
+                return json!({});
+            }
+        };
+        let mut shown = serde_json::Map::new();
+        for image in images.iter().take(MAX_EMBEDDED_IMAGES) {
+            let cid = image["contentId"].as_str().unwrap_or("");
+            if cid.is_empty() || shown.contains_key(cid) {
+                continue;
+            }
+            match self.embedded_image(account, id, image).await {
+                Ok(url) => {
+                    shown.insert(cid.into(), json!(url));
+                }
+                Err(error) => eprintln!("omamail: embedded image {cid} of {account}/{id}: {error}"),
+            }
+        }
+        Value::Object(shown)
+    }
+    async fn embedded_image(
+        &self,
+        account: &str,
+        id: &str,
+        image: &Value,
+    ) -> Result<String, &'static str> {
+        let attachment = image["attachmentId"].as_str().unwrap_or("");
+        let key = format!("{account}\n{id}\n{attachment}");
+        if !attachment.is_empty()
+            && let Some(url) = embedded_files()
+                .lock()
+                .map_err(|_| "session_failed")?
+                .get(&key)
+                .filter(|url| crate::public_http::image_files::is_stored(url))
+                .cloned()
+        {
+            return Ok(url);
+        }
+        let data = if attachment.is_empty() {
+            image["data"].as_str().unwrap_or("").to_owned()
+        } else {
+            let params = json!({"accountId":account,"messageId":id,"attachmentId":attachment});
+            let answer = match registered(account).await?.as_str() {
+                "gmail" => self.gmail.call("gmail.attachment", &params).await?,
+                "jmap" => {
+                    self.jmap
+                        .call(
+                            "jmap.attachment",
+                            &json!({"accountId":account,"attachmentId":attachment}),
+                        )
+                        .await?
+                }
+                "imap" | "outlook" => {
+                    crate::providers::imap::call("imap.attachment", &params).await?
+                }
+                "m365" => crate::providers::m365::call("m365.attachment", &params).await?,
+                _ => return Err("embedded_image_unavailable"),
+            };
+            answer["data"].as_str().unwrap_or("").to_owned()
+        };
+        if data.is_empty() {
+            return Err("embedded_image_empty");
+        }
+        let bytes = crate::attachment::decode(&data)?;
+        let url = crate::public_http::embedded_image(bytes).await?;
+        if !attachment.is_empty() {
+            let mut files = embedded_files().lock().map_err(|_| "session_failed")?;
+            if files.len() >= 1024 {
+                files.clear();
+            }
+            files.insert(key, url.clone());
+        }
+        Ok(url)
+    }
     pub(super) async fn reader_call(
         &self,
         method: &str,
@@ -323,13 +406,15 @@ impl Session {
                 let _ =
                     cache::resource::put_guarded(&account, &id, &resource, job.live.clone()).await;
             }
+            let embedded = self.embedded_images(&account, &id, &resource).await;
+            job.current()?;
             let renders = self.renders.clone();
             let store = self.reader.clone();
             let resource = Arc::new(resource);
             let job = job.clone();
             tokio::task::spawn_blocking(move || {
                 job.current()?;
-                let prepared = Arc::new(prepare_for_store(resource.clone(), &id, now)?);
+                let prepared = Arc::new(prepare_for_store(resource.clone(), &id, now, embedded)?);
                 let mut store_guard = store.lock().map_err(|_| "session_failed")?;
                 let live_guard = job.live.lock().map_err(|_| "session_failed")?;
                 if !*live_guard {
@@ -367,7 +452,12 @@ impl Session {
         result
     }
 }
-fn prepare(resource: &Value, id: &str, now: i64) -> Result<Prepared, &'static str> {
+fn prepare(
+    resource: &Value,
+    id: &str,
+    now: i64,
+    embedded: Value,
+) -> Result<Prepared, &'static str> {
     let mut prepared = message::content::prepare_for_render(resource, now)?;
     let source = prepared
         .as_object_mut()
@@ -425,18 +515,25 @@ fn prepare(resource: &Value, id: &str, now: i64) -> Result<Prepared, &'static st
         source_hash: Sha256::digest(source.as_bytes()).into(),
         fallback: None,
         source,
+        embedded,
         base: json!({"id":id,"threadId":resource["threadId"],"labelIds":resource["labelIds"],"hasHtml":has_html,"payload":{"mimeType":"multipart/mixed","headers":resource["payload"]["headers"],"parts":parts},"nativeSummary":prepared["summary"],"nativeContent":prepared}),
     })
 }
 
-fn prepare_for_store(resource: Arc<Value>, id: &str, now: i64) -> Result<Prepared, &'static str> {
-    prepare_for_store_bounded(resource, id, now, MAX_BYTES)
+fn prepare_for_store(
+    resource: Arc<Value>,
+    id: &str,
+    now: i64,
+    embedded: Value,
+) -> Result<Prepared, &'static str> {
+    prepare_for_store_bounded(resource, id, now, MAX_BYTES, embedded)
 }
 fn prepare_for_store_bounded(
     resource: Arc<Value>,
     id: &str,
     now: i64,
     limit: usize,
+    embedded: Value,
 ) -> Result<Prepared, &'static str> {
     // Preserve the existing accepted resource limit. A pathological charset
     // expansion can make prepared text larger than its original resource; keep
@@ -448,12 +545,13 @@ fn prepare_for_store_bounded(
     {
         return Err("reader_resource_too_large");
     }
-    let prepared = prepare(resource.as_ref(), id, now)?;
+    let prepared = prepare(resource.as_ref(), id, now, embedded.clone())?;
     if prepared.bytes()? <= limit {
         return Ok(prepared);
     }
     Ok(Prepared {
         source: String::new(),
+        embedded,
         base: Value::Null,
         source_hash: [0; 32],
         fallback: Some((resource, now)),
@@ -471,7 +569,7 @@ fn render_prepared(
 ) -> Result<Value, &'static str> {
     if let Some((resource, now)) = &prepared.fallback {
         return render_prepared(
-            &prepare(resource.as_ref(), id, *now)?,
+            &prepare(resource.as_ref(), id, *now, prepared.embedded.clone())?,
             account,
             id,
             key,
@@ -483,6 +581,7 @@ fn render_prepared(
     let html_body = prepared.base["nativeContent"]["body"]["source"] == "html";
     options["withPlainText"] = json!(html_body);
     options["withReader"] = json!(true);
+    options["embeddedImages"] = prepared.embedded.clone();
     let mut revision = Sha256::new();
     revision.update(prepared.source_hash);
     revision.update(serde_json::to_vec(&options).map_err(|_| "invalid_params")?);
@@ -546,7 +645,7 @@ pub(super) fn projection(
     live: Option<&Arc<Mutex<bool>>>,
 ) -> Result<Value, &'static str> {
     render_prepared(
-        &prepare(resource, id, now)?,
+        &prepare(resource, id, now, json!({}))?,
         account,
         id,
         key,
@@ -613,7 +712,7 @@ mod tests {
     fn opaque_sources_are_bound_to_account_and_message() {
         let mut store = ReaderStore::default();
         let key = store
-            .put("a", "m", Arc::new(prepare(&fixture(), "m", 0).unwrap()))
+            .put("a", "m", Arc::new(prepare(&fixture(), "m", 0, json!({})).unwrap()))
             .unwrap();
         assert!(store.get("b", "m", &key).is_err());
         assert!(store.get("a", "other", &key).is_err());
@@ -716,7 +815,7 @@ mod tests {
     }
     #[test]
     fn compact_render_preserves_both_documents_and_every_policy_field() {
-        let prepared = prepare(&fixture(), "m", 0).unwrap();
+        let prepared = prepare(&fixture(), "m", 0, json!({})).unwrap();
         let options = json!({"withPlainText":true,"withReader":true});
         let mut old = super::super::content::render(
             &json!({"accountId":"a","messageId":"m","html":prepared.source,"options":options}),
@@ -746,7 +845,7 @@ mod tests {
     fn prepared_cache_discards_file_octets_and_reuses_prepared_identity() {
         let mut resource = fixture();
         resource["payload"]["parts"][1]["body"]["data"] = json!("A".repeat(2 * 1024 * 1024));
-        let prepared = Arc::new(prepare_for_store(Arc::new(resource), "m", 0).unwrap());
+        let prepared = Arc::new(prepare_for_store(Arc::new(resource), "m", 0, json!({})).unwrap());
         assert!(prepared.fallback.is_none());
         assert!(prepared.bytes().unwrap() < 10000);
         let mut store = ReaderStore::default();
@@ -759,7 +858,7 @@ mod tests {
             json!({"id":"m","payload":{"mimeType":"text/plain","headers":[],"body":{"data":"SGVsbG8"}}}),
         );
         let old_bytes = serde_json::to_vec(resource.as_ref()).unwrap().len();
-        let prepared = prepare_for_store_bounded(resource.clone(), "m", 0, old_bytes).unwrap();
+        let prepared = prepare_for_store_bounded(resource.clone(), "m", 0, old_bytes, json!({})).unwrap();
         assert!(prepared.fallback.is_some());
         assert_eq!(prepared.bytes().unwrap(), old_bytes);
         let rendered = render_prepared(
@@ -786,11 +885,11 @@ mod tests {
             )
             .unwrap()
         );
-        assert!(prepare_for_store_bounded(resource, "m", 0, old_bytes - 1).is_err());
+        assert!(prepare_for_store_bounded(resource, "m", 0, old_bytes - 1, json!({})).is_err());
     }
     #[test]
     fn revision_tracks_every_render_policy_and_source_without_instance_keys() {
-        let prepared = prepare(&fixture(), "m", 0).unwrap();
+        let prepared = prepare(&fixture(), "m", 0, json!({})).unwrap();
         let render = |p: &Prepared, key: &str, options: Value| {
             render_prepared(p,"a","m",key,options,&Default::default(),None).unwrap()["nativeRender"]["revision"].clone()
         };
@@ -809,7 +908,7 @@ mod tests {
             json!(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("<p>Different</p>"));
         assert_ne!(
             first,
-            render(&prepare(&resource, "m", 0).unwrap(), "first", json!({}))
+            render(&prepare(&resource, "m", 0, json!({})).unwrap(), "first", json!({}))
         );
     }
 }

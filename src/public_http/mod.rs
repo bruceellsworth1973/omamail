@@ -17,6 +17,7 @@ pub mod image_files;
 
 const DEADLINE: Duration = Duration::from_secs(20);
 const MAX_IMAGE: usize = 5 * 1024 * 1024;
+const MAX_EMBEDDED_IMAGE: usize = 25 * 1024 * 1024;
 const MAX_RESPONSE: usize = 16 * 1024 * 1024;
 static CLIENT: OnceLock<Result<Client, &'static str>> = OnceLock::new();
 
@@ -226,12 +227,8 @@ pub async fn unsubscribe(url: &str) -> Result<u16, &'static str> {
             .status,
     )
 }
-fn image_data(response: Response) -> Result<String, &'static str> {
-    if !(200..300).contains(&response.status) {
-        return Err("public_http_refused");
-    }
-    let data = response.body;
-    let mime = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+fn sniffed(data: &[u8]) -> Option<&'static str> {
+    Some(if data.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if data.starts_with(b"\xff\xd8\xff") {
         "image/jpeg"
@@ -242,8 +239,23 @@ fn image_data(response: Response) -> Result<String, &'static str> {
     } else if data.starts_with(b"BM") {
         "image/bmp"
     } else {
-        return Err("public_image_refused");
-    };
+        return None;
+    })
+}
+fn shown(mime: &str, data: &[u8]) -> Result<String, &'static str> {
+    Ok(match downscale::prepare(mime, data)? {
+        downscale::Prepared::Original => format!("data:{mime};base64,{}", STANDARD.encode(data)),
+        downscale::Prepared::Smaller(smaller) => {
+            format!("data:{mime};base64,{}", STANDARD.encode(smaller.as_slice()))
+        }
+    })
+}
+fn image_data(response: Response) -> Result<String, &'static str> {
+    if !(200..300).contains(&response.status) {
+        return Err("public_http_refused");
+    }
+    let data = response.body;
+    let mime = sniffed(&data).ok_or("public_image_refused")?;
     let claimed = if response.content_type == "image/jpg" {
         "image/jpeg"
     } else {
@@ -252,12 +264,17 @@ fn image_data(response: Response) -> Result<String, &'static str> {
     if claimed != mime {
         return Err("public_image_refused");
     }
-    Ok(match downscale::prepare(mime, &data)? {
-        downscale::Prepared::Original => format!("data:{mime};base64,{}", STANDARD.encode(data)),
-        downscale::Prepared::Smaller(smaller) => {
-            format!("data:{mime};base64,{}", STANDARD.encode(smaller.as_slice()))
-        }
-    })
+    shown(mime, &data)
+}
+pub async fn embedded_image(data: Vec<u8>) -> Result<String, &'static str> {
+    if data.len() > MAX_EMBEDDED_IMAGE {
+        return Err("public_image_refused");
+    }
+    let mime = sniffed(&data).ok_or("public_image_refused")?;
+    let _one_decode_at_a_time = downscale::slot().await;
+    tokio::task::spawn_blocking(move || image_files::store(&shown(mime, &data)?))
+        .await
+        .map_err(|_| "worker_failed")?
 }
 pub async fn image(url: &str) -> Result<String, &'static str> {
     let response = fetch(url, MAX_IMAGE).await?;

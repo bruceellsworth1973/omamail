@@ -19,7 +19,6 @@ pub(super) struct Job {
     pub complete: Arc<std::sync::atomic::AtomicBool>,
     live: Live,
     task: JoinHandle<()>,
-    started_at: std::time::Instant,
 }
 impl Job {
     pub fn start(warm: Warm, account: String, limit: u64, fingerprint: String) -> Self {
@@ -49,14 +48,10 @@ impl Job {
             complete,
             live,
             task,
-            started_at: std::time::Instant::now(),
         }
     }
     pub fn finished(&self) -> bool {
         self.task.is_finished()
-    }
-    pub fn refresh_due(&self, interval: u64) -> bool {
-        self.finished() && self.started_at.elapsed() >= Duration::from_secs(interval)
     }
 }
 impl Drop for Job {

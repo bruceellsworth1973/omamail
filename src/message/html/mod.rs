@@ -268,6 +268,40 @@ impl<'a> Images<'a> {
             .unwrap_or("")
             .into()
     }
+    pub fn embedded(&self, source: &str) -> Option<String> {
+        let source = source.trim();
+        let reference = source
+            .get(..4)
+            .filter(|head| head.eq_ignore_ascii_case("cid:"))
+            .map(|_| &source[4..])?;
+        let mut bytes = Vec::with_capacity(reference.len());
+        let raw = reference.as_bytes();
+        let mut at = 0;
+        while at < raw.len() {
+            let escaped = (raw[at] == b'%')
+                .then(|| raw.get(at + 1..at + 3))
+                .flatten()
+                .and_then(|hex| std::str::from_utf8(hex).ok())
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+            if let Some(byte) = escaped {
+                bytes.push(byte);
+                at += 3;
+            } else {
+                bytes.push(raw[at]);
+                at += 1;
+            }
+        }
+        let id = crate::message::content::content_id(&String::from_utf8_lossy(&bytes));
+        Some(
+            self.options
+                .get("embeddedImages")
+                .and_then(|m| m.get(&id))
+                .and_then(Value::as_str)
+                .filter(|s| crate::public_http::image_files::is_stored(s))
+                .unwrap_or("")
+                .into(),
+        )
+    }
     pub fn allowed(&self) -> bool {
         self.options.get("allowRemoteImages") == Some(&Value::Bool(true))
     }
@@ -298,7 +332,16 @@ impl<'a> Images<'a> {
         }
         let source = n.attr("src").to_owned();
         match image_kind(&source) {
-            "inline" => self.admit(&source),
+            "inline" => match self.embedded(&source) {
+                Some(stored) => {
+                    if stored.is_empty() || !self.admit(&stored) {
+                        return false;
+                    }
+                    n.set("src", &stored);
+                    true
+                }
+                None => self.admit(&source),
+            },
             "none" => true,
             "remote" => {
                 if tracking(n) {
