@@ -1,12 +1,5 @@
 .pragma library
 
-// The moves and deletes that can be taken back, newest last, and the ones taken
-// back that can be done again. A step is `{accountId, label, items}`, one item
-// per message: `{id, place}` — the message's id now and the place `mail.locate`
-// reported for it before the step moved it. Taking a step back or doing it again
-// is the same act, a `mail.place` to the items' places, so both lists hold the
-// same shape and each turns into the other.
-
 var LIMIT = 100
 
 function empty() {
@@ -23,8 +16,6 @@ function validStep(step) {
     && step.items.length > 0
 }
 
-// A new action. What had been taken back is gone: doing it again would now
-// move messages out from under the action that followed.
 function record(history, step, limit) {
   var current = history || empty()
   if (!validStep(step)) return current
@@ -37,9 +28,6 @@ function canRedo(history) { return !!history && history.redo.length > 0 }
 function nextUndo(history) { return canUndo(history) ? history.undo[history.undo.length - 1] : null }
 function nextRedo(history) { return canRedo(history) ? history.redo[history.redo.length - 1] : null }
 
-// The step taken back has left `undo`; what it can be redone with — the
-// messages' new ids and the places they were in just before — joins `redo`.
-// An empty `reverse` (every message failed) is simply not kept.
 function undone(history, reverse, limit) {
   var current = history || empty()
   var undo = current.undo.slice(0, Math.max(0, current.undo.length - 1))
@@ -54,10 +42,6 @@ function redone(history, reverse, limit) {
   return { undo: undo, redo: redo }
 }
 
-// The reverse of a step once it has been placed: each message that moved, under
-// its id afterwards, paired with where it was just before. `before` is the
-// `mail.locate` answer for the step's ids, `results` the `mail.place` answer,
-// both one entry per item in order.
 function reverseOf(step, before, results) {
   var items = []
   var located = Array.isArray(before) ? before : []
@@ -75,7 +59,6 @@ function reverseOf(step, before, results) {
   return { accountId: step.accountId, label: step.label, items: items }
 }
 
-// Items `mail.place` could not move, for the note.
 function failures(results) {
   var placed = Array.isArray(results) ? results : []
   var count = 0
@@ -83,7 +66,6 @@ function failures(results) {
   return count
 }
 
-// A mailbox removed takes its steps with it: its ids mean nothing any more.
 function withoutAccount(history, accountId) {
   var current = history || empty()
   var id = String(accountId || "")
@@ -91,8 +73,6 @@ function withoutAccount(history, accountId) {
   return { undo: current.undo.filter(keep), redo: current.redo.filter(keep) }
 }
 
-// The item list for a step from the places located before the action and the
-// targets that did not fail.
 function stepItems(located, failedTargets) {
   var failed = Array.isArray(failedTargets) ? failedTargets : []
   var places = Array.isArray(located) ? located : []
@@ -106,8 +86,6 @@ function stepItems(located, failedTargets) {
   return items
 }
 
-// The verbs that move or delete mail, the ones the history keeps. Read, star
-// and their opposites change no place, and a place never carries them.
 function recordsMove(action) {
   var verb = String(action || "")
   return ["archive", "unarchive", "trash", "untrash", "spam"].indexOf(verb) >= 0

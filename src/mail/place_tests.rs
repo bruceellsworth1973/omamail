@@ -198,7 +198,6 @@ async fn locate_answers_one_row_per_requested_id_in_order() {
         Ok(vec![
             Ok(json!({"labels":["INBOX"]})),
             Err("gmail_http_failed"),
-            // A place the provider itself would refuse is never handed out.
             Ok(json!({"labels":["UNREAD"]})),
         ]),
         Ok(vec![]),

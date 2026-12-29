@@ -124,7 +124,6 @@ Item {
     })
     return values
   }
-  // Moving the cursor from the keyboard puts out the mouse's hover.
   readonly property HoverGate hoverGate: HoverGate {}
   function moveCursor(step) {
     cursorIndex = Menu.nextSelectable(selectableRows(), cursorIndex, step)

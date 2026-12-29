@@ -4,7 +4,6 @@
 #   attachment.sh read <path>
 #   attachment.sh clipboard <dir>
 #   attachment.sh pick
-#   attachment.sh copy <mime> <path>
 #   attachment.sh forget <dir> <path>
 #
 # One JSON object on stdout. Quickshell's Process.write() never closes stdin,

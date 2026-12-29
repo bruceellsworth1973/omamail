@@ -1,15 +1,3 @@
-//! Undo history for IMAP, Outlook and Proton Bridge. A place is
-//! `{"folder", "messageId"}`: the folder as LIST names it, and the message's
-//! Message-ID header (empty when it has none usable). See `crate::mail::place`
-//! and docs/BACKEND.md "Undo history" for the contract every provider keeps.
-//!
-//! Ids are `<uid>:<folder>`, so a moved message gets a new id: the server's
-//! COPYUID answer names its new UID, and without one the destination is
-//! searched for its Message-ID. The Message-ID also proves that a UID still
-//! names the message the place was read from. Moves use UID MOVE, or COPY,
-//! `\Deleted` and UID EXPUNGE without it, like every other IMAP action; a
-//! message leaving the trash loses a `\Deleted` flag first, as `imap.untrash`
-//! does. Reads use `BODY.PEEK` and EXAMINE, so nothing is marked seen.
 use super::read;
 use super::*;
 use crate::mail::Account;
@@ -19,16 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
 
-/// Leaves room for `<uid>:` inside the 8 KiB id bound.
 const MAX_FOLDER: usize = 4096;
-/// One header line.
 const MAX_MESSAGE_ID: usize = 998;
 const REFUSED: &str = "imap_command_failed";
 const LOST: &str = "undo_message_lost";
 const GONE: &str = "undo_folder_gone";
 
-/// The folder and Message-ID of a place, refused unless exactly what `locate`
-/// produces.
 fn place_fields(place: &Value) -> Result<(&str, &str)> {
     let object = place.as_object().ok_or("invalid_params")?;
     if object.len() != 2 {
@@ -55,15 +39,12 @@ fn usable_folder(folder: &str) -> bool {
     !folder.is_empty() && folder.len() <= MAX_FOLDER && quote(folder).is_ok()
 }
 
-/// Printable ASCII without surrounding spaces: it is searched for as a quoted
-/// string, which IMAP4rev1 allows only in ASCII.
 fn usable_message_id(value: &str) -> bool {
     value.len() <= MAX_MESSAGE_ID
         && value.bytes().all(|byte| (0x20..0x7f).contains(&byte))
         && value.trim() == value
 }
 
-/// The Message-ID of a fetched header block; empty when it has none usable.
 fn header_message_id(raw: &[u8]) -> String {
     mailparse::parse_headers(raw)
         .ok()
@@ -73,7 +54,6 @@ fn header_message_id(raw: &[u8]) -> String {
         .unwrap_or_default()
 }
 
-/// The same folder: INBOX is case-insensitive, every other name exact.
 fn same(a: &str, b: &str) -> bool {
     a == b || (a.eq_ignore_ascii_case("INBOX") && b.eq_ignore_ascii_case("INBOX"))
 }
@@ -85,8 +65,6 @@ fn uid_list(uids: &[u32]) -> String {
         .join(",")
 }
 
-/// A UID set from a response, expanded in order; `None` when malformed or
-/// longer than `limit`.
 fn uid_set(text: &str, limit: usize) -> Option<Vec<u32>> {
     let parse = |value: &str| value.parse::<u32>().ok().filter(|uid| *uid > 0);
     let mut out = Vec::new();
@@ -102,8 +80,6 @@ fn uid_set(text: &str, limit: usize) -> Option<Vec<u32>> {
     Some(out)
 }
 
-/// Old UID to new UID, from every `[COPYUID validity from to]` response code
-/// (untagged after MOVE, tagged after COPY), for the UIDs that were asked.
 fn copied(data: &[u8], asked: &[u32]) -> BTreeMap<u32, u32> {
     const CODE: &str = "[COPYUID ";
     let asked: BTreeSet<u32> = asked.iter().copied().collect();
@@ -139,8 +115,6 @@ struct Fetched {
     deleted: bool,
 }
 
-/// Each fetched UID's Message-ID and `\Deleted` flag. Only rows carrying the
-/// header answer for a UID: an unsolicited flag update proves nothing.
 fn fetched(data: &[u8]) -> Result<BTreeMap<u32, Fetched>> {
     let mut found = BTreeMap::new();
     for row in read::nodes(data)? {
@@ -184,14 +158,10 @@ fn uid_next(data: &[u8]) -> Result<Option<u32>> {
     Ok(None)
 }
 
-/// What a place needs to know of the account's folders.
 #[derive(Clone, Debug, Default)]
 struct Folders {
-    /// Selectable folders, as LIST spells them.
     names: Vec<String>,
     trash: Option<String>,
-    /// COPYUID can be expected. Without it the destination's UIDNEXT is read
-    /// before a move, so the Message-ID search sees only what arrived.
     uidplus: bool,
 }
 
@@ -206,28 +176,17 @@ impl Folders {
 
 type Step<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
-/// The IMAP conversation a place needs, one selected folder at a time; tests
-/// answer it in memory. `imap_command_failed` refuses that command alone; any
-/// other error leaves the conversation unusable.
 trait Remote: Send {
     fn folders(&mut self) -> Step<'_, Folders>;
-    /// SELECT, or EXAMINE when nothing will be written.
     fn select<'a>(&'a mut self, folder: &'a str, examine: bool) -> Step<'a, ()>;
-    /// The UIDs still in the selected folder, never marking them seen.
     fn fetch<'a>(&'a mut self, uids: &'a [u32]) -> Step<'a, BTreeMap<u32, Fetched>>;
     fn undelete<'a>(&'a mut self, uids: &'a [u32]) -> Step<'a, ()>;
-    /// UIDNEXT of a folder other than the selected one.
     fn uid_next<'a>(&'a mut self, folder: &'a str) -> Step<'a, Option<u32>>;
-    /// Moves UIDs out of the selected folder: the COPYUID pairs reported.
     fn transfer<'a>(&'a mut self, uids: &'a [u32], target: &'a str)
     -> Step<'a, BTreeMap<u32, u32>>;
-    /// UIDs of the selected folder, from `from` on when given, whose
-    /// Message-ID header is `message_id`.
     fn search<'a>(&'a mut self, message_id: &'a str, from: Option<u32>) -> Step<'a, Vec<u32>>;
 }
 
-/// A refused command fails only its own messages (the inner error); anything
-/// else ends the call (the outer error).
 fn refused<T>(result: Result<T>) -> Result<Result<T>> {
     match result {
         Err(code) if code != REFUSED => Err(code),
@@ -235,8 +194,6 @@ fn refused<T>(result: Result<T>) -> Result<Result<T>> {
     }
 }
 
-/// Every answer still open takes the code that ended the call; a call that
-/// ended before any answer is one whole-call error.
 fn settle<T>(answers: Vec<Option<Result<T>>>, ended: Result<()>) -> Result<Vec<Result<T>>> {
     if let Err(code) = ended
         && answers.iter().all(Option::is_none)
@@ -252,7 +209,6 @@ fn settle<T>(answers: Vec<Option<Result<T>>>, ended: Result<()>) -> Result<Vec<R
 
 type Members = Vec<(usize, u32)>;
 
-/// Ids grouped by folder, one SELECT each; answers keep request order.
 fn by_folder<'a, T>(
     ids: impl Iterator<Item = &'a str>,
     answers: &mut [Option<Result<T>>],
@@ -312,16 +268,12 @@ async fn locate_with(
     Ok(())
 }
 
-/// A message moved without a COPYUID answer, to be found by its Message-ID.
 struct Waiting {
     index: usize,
     message_id: String,
     from: Option<u32>,
 }
 
-/// One source folder: check each message is still the one its place was read
-/// from, then move what is not already there, one transfer per destination.
-/// A folder whose messages all stay is only examined.
 async fn place_folder(
     remote: &mut impl Remote,
     folders: &Folders,
@@ -364,7 +316,6 @@ async fn place_folder(
             answers[index] = Some(Err(LOST));
             continue;
         };
-        // A UID can come to name another message (a new UIDVALIDITY).
         if !recorded.is_empty() && recorded != fact.message_id {
             answers[index] = Some(Err(LOST));
             continue;
@@ -432,7 +383,6 @@ async fn place_with(
 ) -> Result<()> {
     let folders = remote.folders().await?;
     let mut sources = by_folder(items.iter().map(|item| item.id.as_str()), answers);
-    // A destination that is gone is the clearer answer: given before any read.
     for members in sources.values_mut() {
         members.retain(|(index, _)| {
             let answer = match place_fields(&items[*index].place) {
@@ -491,8 +441,6 @@ async fn place_with(
     Ok(())
 }
 
-/// One authenticated connection from the pool. A connection that failed
-/// other than by a tagged refusal is dropped, never pooled or written again.
 struct Live {
     wire: Option<Wire>,
     key: String,
@@ -649,8 +597,6 @@ async fn place_params(
     Ok(())
 }
 
-/// Read-only, live from the server: one entry per id, in order. `ids` are
-/// unique and already pass `crate::mail::action::validate_message_id`.
 pub(crate) async fn locate(account: &Account, ids: &[String]) -> Result<Vec<Located>> {
     let mut answers = vec![None; ids.len()];
     let ended = tokio::time::timeout(CALL_BUDGET, async {
@@ -663,10 +609,6 @@ pub(crate) async fn locate(account: &Account, ids: &[String]) -> Result<Vec<Loca
     settle(answers, ended)
 }
 
-/// Moves each message to its place: one entry per item, in order. Places have
-/// passed `validate_place`; a message already there is `Placed { new_id: id,
-/// moved: false }` with no write. Answers are kept outside the deadline, so a
-/// late timeout cannot hide the moves already made.
 pub(crate) async fn place(account: &Account, items: &[PlaceItem]) -> Result<Vec<PlaceOutcome>> {
     let mut answers = vec![None; items.len()];
     let ended = tokio::time::timeout(CALL_BUDGET, async {

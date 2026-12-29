@@ -1,13 +1,3 @@
-//! Undo history for Microsoft 365: a place is `{"folderId"}`, the Graph id of the folder a message is
-//! in, as Graph spells it in `parentFolderId`. See `crate::mail::place` and docs/BACKEND.md "Undo
-//! history" for the contract every provider keeps.
-//!
-//! Locate reads `parentFolderId` live, one request per message. Place reads it again and, unless the
-//! message is already there, moves it with `POST /me/messages/{id}/move`; a move keeps the immutable
-//! id, and an answer naming another one is that message's new id. A move refused as "not found" is
-//! told apart by asking for the folder: a folder Graph no longer has is `undo_folder_gone`. Requests
-//! follow `m365.modify`'s rules: four at a time, every one ending by the call's deadline, none begun
-//! in its last fifth (`m365_timeout`), and one already begun waited for.
 use std::future::Future;
 use std::pin::Pin;
 
@@ -25,12 +15,9 @@ const INVALID: &str = "invalid_params";
 const BAD: &str = "m365_invalid_response";
 const LATE: &str = "m365_timeout";
 const GONE: &str = "undo_folder_gone";
-/// Graph folder ids are URL-safe base64 of about 120 characters; anything longer is not one.
 const MAX_FOLDER_ID: usize = 512;
-/// Requests in flight at once: the mailbox's own limit.
 const IN_FLIGHT: usize = 4;
 
-/// A folder id as Graph writes one: URL-safe base64 only, so it can name nothing else in a request.
 fn folder_id(id: &str) -> bool {
     (1..=MAX_FOLDER_ID).contains(&id.len())
         && id
@@ -38,7 +25,6 @@ fn folder_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'='))
 }
 
-/// The folder of a place, refused unless exactly what `locate` produces.
 fn place_folder(place: &Value) -> Result<&str, &'static str> {
     let object = place.as_object().ok_or(INVALID)?;
     if object.len() != 1 {
@@ -51,25 +37,18 @@ fn place_folder(place: &Value) -> Result<&str, &'static str> {
         .ok_or(INVALID)
 }
 
-/// The exact shape of a Microsoft 365 place; unknown keys and out-of-range values are
-/// refused (`invalid_params` or an `undo_*` code), never guessed at.
 pub(crate) fn validate_place(place: &Value) -> Result<(), &'static str> {
     place_folder(place).map(|_| ())
 }
 
 type Ask<'a, T> = Pin<Box<dyn Future<Output = Result<T, &'static str>> + Send + 'a>>;
 
-/// The mailbox calls a place needs, by Graph id; tests answer them in memory.
 trait Remote: Send + Sync {
-    /// The `parentFolderId` Graph answers for the message now.
     fn parent<'a>(&'a self, graph_id: &'a str) -> Ask<'a, Value>;
-    /// Moves the message; answers the `id` Graph gave the moved message, if its answer said.
     fn move_to<'a>(&'a self, graph_id: &'a str, folder: &'a str) -> Ask<'a, Option<String>>;
-    /// Whether Graph still has the folder.
     fn folder_exists<'a>(&'a self, folder: &'a str) -> Ask<'a, bool>;
 }
 
-/// The Graph id of a message and the folder it is in now.
 async fn current(remote: &impl Remote, id: &str) -> Result<(String, String), &'static str> {
     let graph_id = ids::decode(id)?;
     let parent = remote.parent(&graph_id).await?;
@@ -81,8 +60,6 @@ async fn current(remote: &impl Remote, id: &str) -> Result<(String, String), &'s
 }
 
 async fn locate_with(remote: &impl Remote, ids: &[String]) -> Vec<Located> {
-    // Boxed before streaming: a closure returning borrowed futures is not general enough for the
-    // backend's Send futures.
     let reads: Vec<Ask<'_, Value>> = ids
         .iter()
         .map(|id| -> Ask<'_, Value> {
@@ -116,7 +93,6 @@ async fn place_one(remote: &impl Remote, item: &PlaceItem) -> PlaceOutcome {
             new_id: item.id.clone(),
             moved: true,
         }),
-        // The message was there a moment ago: "not found" is the folder unless Graph still has it.
         Err(NOT_FOUND) => match remote.folder_exists(wanted).await {
             Ok(false) => Err(GONE),
             _ => Err(NOT_FOUND),
@@ -136,8 +112,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
         .await
 }
 
-/// One call's access to the mailbox: every request ends by the call's deadline and none is begun in
-/// its last fifth, as in `m365.modify`.
 struct Live {
     graph: Graph,
     last_start: Instant,
@@ -181,7 +155,6 @@ impl Remote for Live {
             self.begin()?;
             let url = url(&["me", "messages", graph_id, "move"], &[])?;
             let body = json!({"destinationId": folder}).to_string();
-            // The answer is the moved message; one too long to read keeps the id.
             let reply = self
                 .graph
                 .request(
@@ -212,8 +185,6 @@ impl Remote for Live {
     }
 }
 
-/// Read-only, live from the server: one entry per id, in order. `ids` are
-/// unique and already pass `crate::mail::action::validate_message_id`.
 pub(crate) async fn locate(
     account: &Account,
     ids: &[String],
@@ -222,9 +193,6 @@ pub(crate) async fn locate(
     Ok(locate_with(&live, ids).await)
 }
 
-/// Moves each message to its place: one entry per item, in order. Places have
-/// passed `validate_place`; a message already there is `Placed { new_id: id,
-/// moved: false }` with no write.
 pub(crate) async fn place(
     account: &Account,
     items: &[PlaceItem],
@@ -241,8 +209,6 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::Mutex;
 
-    /// The mailbox in memory: each message's folder by Graph id, the folders that exist, every move
-    /// recorded. A message named in `renamed` comes back from a move under that other id.
     #[derive(Default)]
     struct Fake {
         folders: Mutex<HashMap<String, String>>,
@@ -311,7 +277,6 @@ mod tests {
         ids::encode(&gid(n)).unwrap()
     }
 
-    /// Messages by number in their folders; the four folders above exist.
     fn mailbox(messages: &[(u32, &str)]) -> Fake {
         Fake {
             folders: Mutex::new(
@@ -434,7 +399,6 @@ mod tests {
 
     #[tokio::test]
     async fn failures_are_per_message() {
-        // A message that is not there, beside one moved and one already in place.
         let remote = mailbox(&[(1, INBOX), (3, INBOX)]);
         let outcome = place_with(
             &remote,
@@ -458,7 +422,6 @@ mod tests {
             place_with(&remote, &[item(1, ARCHIVE)]).await,
             vec![moved(7)]
         );
-        // Moved, but under an id that cannot be carried: not confirmed.
         let mut unusable = mailbox(&[(1, INBOX)]);
         unusable.renamed.insert(gid(1), "short".into());
         assert_eq!(
@@ -474,7 +437,6 @@ mod tests {
         let before = locate_with(&remote, &ids).await[0].clone().unwrap();
         for destination in [DELETED, ARCHIVE, INBOX] {
             for _ in 0..3 {
-                // The action, then undo (locate kept for redo, place back), then redo.
                 assert_eq!(
                     place_with(&remote, &[item(1, destination)]).await,
                     vec![moved(1)]
@@ -503,8 +465,6 @@ mod tests {
         assert_eq!(remote.now(&gid(1)), PROJECTS);
     }
 
-    /// The same over the wire: what Graph is asked, with the immutable-id preference, and the
-    /// folder probe after a move to a folder the mailbox no longer has.
     #[tokio::test]
     async fn live_requests_read_the_parent_and_post_the_move() {
         use super::super::model::Role;
@@ -569,7 +529,6 @@ mod tests {
             moves[0].json(),
             json!({"destinationId": State::folder_id(Role::Archive)})
         );
-        // The Archive is deleted: the way back there is gone, the message stays where it is.
         world
             .fake
             .state()

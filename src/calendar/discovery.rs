@@ -103,9 +103,6 @@ pub async fn google(account: &str, token: &str) -> Result<Value, &'static str> {
     .map_err(|_| "calendar_timeout")?
 }
 
-// The colour the calendar has in Google, as `#rrggbb`. Google sends it as
-// `backgroundColor`; anything that is not exactly six hex digits is dropped
-// rather than handed to the interface.
 fn hex_color(value: &Value, key: &str) -> String {
     value[key]
         .as_str()

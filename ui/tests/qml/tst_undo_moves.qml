@@ -7,27 +7,6 @@ import "NativeIntentFixture.js" as NativeIntentFixture
 import "../../account/Accounts.js" as Accounts
 import "../../account/Unified.js" as Unified
 
-// The undo history of moves and deletes, through the real Service, App and
-// MailAccount: a move asks the backend where its messages are first
-// (`mail.locate`), and Super+Z / Super+Shift+Z and the two curved arrows beside
-// refresh put them back (`mail.place`) or move them again. The fake backend
-// keeps each message's place, and the recording client moves it on trash.
-//
-// The rest of this harness is tst_trash_restore.qml's:
-// Restore in the trash and Move to Inbox in Archive, through the real Service,
-// App and MailAccount, with the native intent engine deciding the optimistic
-// change and a client the test controls recording what reaches the provider.
-//
-// HEY declares neither archive nor move, so a message in its Trash had no way
-// out: the menu offered "Move to trash" again, `d` trashed it again, and the
-// untrash every client implements was reachable from nothing. HEY's posting
-// carries no TRASH label either, so the Trash listing itself says where it is.
-//
-// Move to Inbox in Archive comes from the same rule. Every control decides its
-// verb over the rows its action will reach: a ticked row's menu or
-// middle-click, `e` and `d` with rows ticked, and the reader on a ticked
-// message all mean the selection, and the reader on a conversation member
-// means the conversation's row.
 Item {
   width: 900
   height: 600
@@ -43,7 +22,6 @@ Item {
     property var trashed: []
     property var untrashed: []
     property var modified: []
-    // Where the fake server holds each message: its location labels.
     property var where: ({})
     function reset() { trashed = []; untrashed = []; modified = []; where = ({}) }
     function put(id, labels) {
@@ -114,9 +92,6 @@ Item {
     }
 
     function initTestCase() {
-      // Every mailbox made here asks for its cached list. Unanswered, those
-      // requests fill the backend's 64 slots and the actions under test wait
-      // behind them.
       fixture = BackendFixture.markReady(mailService, 10)
       fixture.answers = {"cache.queryRestore": null,
         "mail.locate": function(params) {
@@ -132,7 +107,6 @@ Item {
         }}
       NativeModel.install(mailService)
       NativeIntentFixture.install(mailService)
-      // The model fixture marks the backend ready at API 1; undo needs 10.
       BackendFixture.markReady(mailService, 10)
     }
 
@@ -146,7 +120,6 @@ Item {
       return value
     }
 
-    // Ready an account the way each sign-in leaves it, with the recording client.
     function ready(account, provider) {
       account.clientOverride = controlledClient
       account.auth.toolsChecked = true
@@ -168,9 +141,6 @@ Item {
       tryCompare(account, "ready", true)
     }
 
-    // Accounts on `mailboxKey`, holding `rows` each. A new address each time:
-    // the native ledger is one process for the whole file, and an action a
-    // replaced account left unsettled must not hold up the next one.
     property int seeded: 0
     function seedMany(providers, mailboxKey, rowsEach) {
       var list = Accounts.emptyList()
@@ -191,8 +161,6 @@ Item {
         var account = mailService.accountAt(h)
         verify(account !== null)
         ready(account, providers[h])
-        // A host can outlive the account it held, so nothing a previous test
-        // left on it is allowed to stand.
         account.searchQuery = ""
         account.rawQuery = ""
         account.rawLabelId = ""
@@ -206,8 +174,6 @@ Item {
 
     function seed(provider, mailboxKey, rows) { return seedMany([provider], mailboxKey, [rows])[0] }
 
-    // The same, merged: turning the merged view on moves every mailbox to the
-    // merged view's mailbox, so the rows are put back after it has.
     function unified(providers, mailboxKey, rowsEach) {
       var accounts = seedMany(providers, mailboxKey, rowsEach)
       mailService.setUnifiedMailboxes(true)
@@ -224,8 +190,6 @@ Item {
       return accounts
     }
 
-    // A message with these labels, and the flags the summary derives from them.
-    // A HEY posting in Trash has none: nothing in it says where it is.
     function message(id, labels) {
       var list = labels || []
       return ({ id: id, threadId: "", from: { email: "x@example.com", display: "X" }, subject: id,
@@ -256,9 +220,6 @@ Item {
       return null
     }
 
-    // The archive or trash button under `item`, by the key its tooltip names
-    // (`e`, `d`) rather than by a name the change gave it, so the same lookup
-    // finds the button before the change and after.
     function slot(item, key) {
       return having(item, function(candidate) {
         return candidate.iconName !== undefined && candidate.visible
@@ -272,7 +233,6 @@ Item {
       return found
     }
 
-    // The row drawing `id`, found by the summary it was handed.
     function rowFor(id) {
       return having(app, function(item) {
         return item.summary !== undefined && item.trashRequested !== undefined
@@ -280,8 +240,6 @@ Item {
       })
     }
 
-    // A popup's rows live under the overlay, not under the menu item, so they
-    // are found in the list the menu's own cursor walks, by what they say.
     function menuRow(text) {
       var menu = named(app, "rowMenu")
       for (var i = 0; i < menu.menuRows.length; i++)
@@ -305,7 +263,6 @@ Item {
       verify(app.selectionActive)
     }
 
-    // The reader on `id`, in a window wide enough to keep the list beside it.
     function openReader(account, id, summary) {
       account.selectedId = id
       account.selectedMessage = summary

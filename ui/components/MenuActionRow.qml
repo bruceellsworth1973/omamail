@@ -12,7 +12,6 @@ Rectangle {
   property var collection: []
   property int cursorIndex: -1
   readonly property bool selected: collection.indexOf(root) === cursorIndex
-  // The menu's, so moving its cursor from the keyboard puts out this hover.
   property HoverGate hoverGate: null
 
   signal activated()

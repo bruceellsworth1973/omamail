@@ -171,10 +171,6 @@ pub fn openable(name: &str, data: &[u8]) -> bool {
         for at in declarations {
             sample[at..at + 5].fill(b' ');
         }
-        // An exception buys no other exception: scan the whole container,
-        // including bytes beyond the ordinary 64 KiB sniffing window.
-        // PDF bytes are binary; ASCII-fold in place instead of expanding
-        // invalid UTF-8 into multiple full-size replacement strings.
         sample.retain(|byte| *byte != 0);
         sample.make_ascii_lowercase();
         return !ACTIVE_TEXT_MARKERS.iter().any(|marker| {

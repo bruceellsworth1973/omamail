@@ -711,9 +711,6 @@ assert.strictEqual(model.pluralize(0, "message"), "0 messages")
     "a cursor that is already adrift has no neighbour to inherit")
   assert.strictEqual(model.cursorAfterRemoval([], "a"), "")
 
-  // A list replaced underneath: keep the cursor if its message survived the
-  // reload, otherwise there is none, so no row is drawn as chosen while the
-  // reader shows nothing.
   assert.strictEqual(model.cursorAfterReload(rows, "b"), "b",
     "a refresh that kept the message keeps the cursor")
   assert.strictEqual(model.cursorAfterReload(rows, "gone"), "",
@@ -1867,7 +1864,6 @@ deepEqual(model.unavailableActions({ archive: true, star: true }), ["move"])
   assert.strictEqual(model.isArchived({ ...filed, inSpam: true },
     model.unlistedView({ hostForId: () => owner }), "a1"), true, "the owning mailbox still decides spam")
 
-  // Opening the message already on screen is skipped, not refetched.
   const showing = { selectedId: "m1", currentView: "reader", selectionIsPreview: false,
     detailLoading: false, detailPainted: true }
   assert.strictEqual(model.alreadyShowing("m1", showing), true, "drawn: nothing to do")

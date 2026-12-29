@@ -734,8 +734,6 @@ fn fetched(data: &[u8], window: &[u32], identity: Identity) -> Result<Vec<Messag
             let candidate = if identity == Identity::Candidate {
                 let mut hash = Sha256::new();
                 hash.update(size.ok_or("imap_invalid_response")?.to_be_bytes());
-                // An absent Message-ID is an empty field, never a wildcard:
-                // the size still has to match before any body is read.
                 hash.update(header.ok_or("imap_invalid_response")?);
                 Some(hash.finalize().into())
             } else {

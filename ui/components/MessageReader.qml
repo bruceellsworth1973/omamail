@@ -26,9 +26,6 @@ Item {
   required property real leadingBoundaryOverlap
   required property color dimmerColor
   required property string panelFontFamily
-  // Local change (zeus): the message itself sits on a light page while the
-  // window around it keeps the theme. Senders write for white paper, and
-  // their own colours stay readable there.
   readonly property color canvasColor: "#ececec"
   readonly property color canvasTextColor: "#1f2328"
   readonly property color canvasLinkColor: "#0969da"
@@ -36,7 +33,6 @@ Item {
   readonly property real canvasPadding: Style.space(16)
   readonly property real canvasGutter: Style.space(6)
   readonly property real canvasLeadingGutter: Math.max(0, root.canvasGutter - Math.max(0, root.leadingBoundaryOverlap - 1))
-  // A reading face for the message, where the theme's is monospace.
   readonly property string canvasFontFamily: "Adwaita Sans"
   // Which of the three ways of reading a message this window is set to. The
   // window's preference, not this message's: it may not be the one on screen,
@@ -742,15 +738,7 @@ Item {
         readOnly: true
         selectByMouse: true
         wrapMode: TextEdit.Wrap
-        // Rich text for all three, because all three are documents by the time
-        // they get here.
         textFormat: TextEdit.RichText
-        // Three documents, one parse. The reading one was rebuilt out of what the
-        // message says and carries no sender markup at all; the formatted one is
-        // the sender's own, sanitised; the plain one is built here from escaped
-        // text, line breaks and marker links and nothing else, so it stays cheap
-        // to lay out even for the messages whose own markup was too heavy to draw
-        // in the first place.
         text: root.shownMode === "reader"
           ? Html.readerDocumentFor(root.readerDocument, ({
               foreground: root.canvasTextColor,
@@ -783,28 +771,17 @@ Item {
         selectionColor: Style.selectionFillFor(root.canvasTextColor, root.canvasLinkColor)
         selectedTextColor: root.canvasTextColor
         font.family: root.canvasFontFamily
-        // Body text, where the chrome around it is bodySmall: this is the one
-        // long-form thing in the window and the only one that is read rather than
-        // scanned. At bodySmall it was 11px against the 9pt — twelve — of the
-        // terminal beside it, so the message was the smallest text on a screen
-        // whose owner had already said what size they read at.
         font.pixelSize: root.bodyFontSize
         onLinkActivated: function(link) {
           var image = Html.imageLinkIndex(link)
           if (image > 0) {
             var sources = root.imageSources
-            // The marker names the sender's src. Qt must not fetch that URL
-            // itself: the account prepares raster bytes, or the popover refuses.
             if (image <= sources.length) root.openImageMarker(sources[image - 1])
             return
           }
           root.openLink(link)
         }
 
-        // Only the right button, so selecting text still works: the left one
-        // passes through to the TextEdit. The hover half turns the I-beam into
-        // a hand while a link is under the pointer; the press half opens the
-        // text menu, naming the link the click landed on if there is one.
         MouseArea {
           anchors.fill: parent
           acceptedButtons: Qt.RightButton

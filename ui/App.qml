@@ -270,8 +270,6 @@ Item {
       else backToList()
       return true
     }
-    // Nothing open, as with a row's menu beside the empty reader: there is no
-    // cursor to carry, or the next row would be drawn as chosen unopened.
     cursorId = service.selectedId === "" ? "" : next
     revealCursorRow()
     return true
@@ -540,8 +538,6 @@ Item {
   // The rich-document override belongs to one message.
   function openMessage(id) {
     if (!service) return
-    // Enter, o or Right on the message already in the reader: it stays as it
-    // is, body, images and place, rather than being fetched and drawn again.
     if (Model.alreadyShowing(id, {
           selectedId: service.selectedId, currentView: currentView,
           selectionIsPreview: service.selectionIsPreview,
@@ -908,8 +904,6 @@ Item {
       else backToList()
       return true
     }
-    // Nothing open, as with a row's menu beside the empty reader: there is no
-    // cursor to carry, or the next row would be drawn as chosen unopened.
     cursorId = service.selectedId === "" ? "" : next
     revealCursorRow()
     return true
@@ -980,8 +974,6 @@ Item {
     // In Drafts, opening a draft from the keyboard is editing it: the
     // message is what was being written. A click still previews, so the
     // list can be read through without a composer opening on every row.
-    // With nothing open there is no cursor, so opening takes the top row, the
-    // row `j` would.
     if (id === "open" || id === "openReader")
       return openOrEdit(cursorId !== "" || !service ? cursorId : service.cursorOffset("", 1))
     if (id === "backToList") return backToList()
@@ -1123,10 +1115,6 @@ Item {
       root.resumeHeldCompose()
       root.resumeHeldDraft()
     }) }
-    // The cursor's row is drawn as chosen, so with the reader back on its
-    // empty page there is no cursor: a row marked beside the help text looked
-    // open when it was not. Judged once the change has settled: a unified
-    // move clears one account's selection before the next account's lands.
     function onSelectedIdChanged() { Qt.callLater(function() {
       if (root.service && root.service.selectedId === "") root.cursorId = ""
     }) }
@@ -1606,9 +1594,6 @@ Item {
           anchors.verticalCenterOffset: calendarHeaderSlot.visible && calendarHeaderSlot.stacked ? (Style.space(48) - header.height) / 2 : 0
           spacing: Style.space(8)
 
-          // The undo history's two ends, beside refresh: curved back and
-          // forward arrows. Shown wherever refresh is, dimmed with nothing to
-          // take back or do again, and absent on a backend without API 9.
           IconButton {
             objectName: "undo-move-button"
             anchors.verticalCenter: parent.verticalCenter

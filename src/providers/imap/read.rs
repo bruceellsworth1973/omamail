@@ -165,7 +165,6 @@ pub(super) struct Mailboxes {
     pub(super) capabilities: Vec<String>,
 }
 impl Mailboxes {
-    /// The folders LIST named that can be selected, spelled as LIST spelled them.
     pub(super) fn selectable(&self) -> impl Iterator<Item = &str> {
         self.folders
             .iter()

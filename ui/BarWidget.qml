@@ -143,10 +143,6 @@ BarWidget {
   // closes over the gap rather than leaving a hole where the envelope was.
   readonly property bool drawsIcon: !gmail || gmail.showBarIcon
 
-  // zeus: a theme whose [icons] style is "color" ships a colour tile per bar
-  // widget in its icons.path; this one shows mail.png, mail-unread.png while
-  // mail waits and mail-offline.png while the account is not connected, so
-  // the state is in the tile. Without one, the stock envelope glyph is drawn.
   readonly property string iconStyle: Commons.Color.pick("icons.style", "mono")
   readonly property string iconDir: Commons.Color.pick("icons.path", "")
   readonly property string iconSource: iconStyle === "color" && iconDir !== ""

@@ -447,9 +447,6 @@ Item {
     mailtoInstaller.running = true
   }
 
-  // Whether mailto: links open Omamail. Empty
-  // until default-mail.sh has been asked; the settings page asks on open,
-  // because it can change behind this window's back.
   property string defaultMailClient: ""
   property bool defaultMailClientBusy: false
   property string defaultMailClientError: ""
@@ -2075,7 +2072,6 @@ Item {
     if (back ? !canUndoMove : !canRedoMove) return false
     var step = back ? UndoHistory.nextUndo(moveHistory) : UndoHistory.nextRedo(moveHistory)
     var host = findAccount(step.accountId)
-    // A mailbox removed since: its ids mean nothing now.
     if (!host) {
       moveHistory = UndoHistory.withoutAccount(moveHistory, step.accountId)
       return false
@@ -2096,8 +2092,6 @@ Item {
     return true
   }
 
-  // A step that could not be put through at all stays where it was, so the
-  // same key tries it again; one that moved anything turns into its reverse.
   function finishMoveStep(host, back, step, located, results, error) {
     moveHistoryBusy = false
     var verb = back ? "Undo" : "Redo"

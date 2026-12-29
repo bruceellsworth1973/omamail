@@ -1,12 +1,3 @@
-//! Undo history for Gmail. A place is `{"labels": [...]}`: the message's label
-//! ids, sorted and unique, without the labels that describe the message rather
-//! than where it is (read, starred, importance, drafts, sent, chat, inbox
-//! categories). Ids are stable, so a placed message keeps its id.
-//!
-//! Putting a message back reads its labels live and writes only the difference:
-//! TRASH through the trash and untrash endpoints, never through modify, and
-//! every other label through `batchModify`, one call for each equal change.
-//! Writes go through the account's mutation queue like every other action.
 use super::*;
 use crate::mail::Account;
 use crate::mail::place::{Located, PlaceItem, PlaceOutcome, Placed};
@@ -17,7 +8,6 @@ use std::pin::Pin;
 const MAX_LABELS: usize = 100;
 const MAX_LABEL_ID: usize = 256;
 const MAX_BATCH: usize = 1_000;
-/// Reads in flight at once; the account's quota pacing still sets the rate.
 const READS: usize = 8;
 const TRASH: &str = "TRASH";
 
@@ -36,7 +26,6 @@ fn label_id(label: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
-/// The labels of a place, refused unless exactly what `locate` produces.
 fn place_labels(place: &Value) -> Result<Vec<String>, &'static str> {
     let object = place.as_object().ok_or("invalid_params")?;
     if object.len() != 1 {
@@ -53,7 +42,6 @@ fn place_labels(place: &Value) -> Result<Vec<String>, &'static str> {
             .as_str()
             .filter(|label| label_id(label) && !volatile(label))
             .ok_or("invalid_params")?;
-        // Strictly ascending: sorted and without repeats.
         if labels.last().is_some_and(|last| last.as_str() >= label) {
             return Err("invalid_params");
         }
@@ -66,8 +54,6 @@ pub(crate) fn validate_place(place: &Value) -> Result<(), &'static str> {
     place_labels(place).map(|_| ())
 }
 
-/// Where a message is, from the `labelIds` Gmail answered for it. A message
-/// with no labels at all is archived: its place is the empty set.
 fn location(label_ids: &Value) -> Result<Vec<String>, &'static str> {
     let values = match label_ids {
         Value::Null => return Ok(Vec::new()),
@@ -94,7 +80,6 @@ fn place_of(labels: &[String]) -> Value {
     json!({"labels":labels})
 }
 
-/// The modify half of a move: what to add and remove, TRASH excluded.
 fn labels_change(current: &[String], wanted: &[String]) -> (Vec<String>, Vec<String>) {
     let add = wanted
         .iter()
@@ -111,24 +96,18 @@ fn labels_change(current: &[String], wanted: &[String]) -> (Vec<String>, Vec<Str
 
 type Reply<'a> = Pin<Box<dyn Future<Output = Result<Value, &'static str>> + Send + 'a>>;
 
-/// The account-bound Gmail calls a place needs; tests answer them in memory.
 trait Remote: Send + Sync {
-    /// The message's `labelIds` as Gmail has them now.
     fn labels<'a>(&'a self, id: &'a str) -> Reply<'a>;
-    /// A settled `gmail.batchModify`, `gmail.trash` or `gmail.untrash`.
     fn write<'a>(&'a self, method: &'a str, params: Value) -> Reply<'a>;
     fn account(&self) -> &str;
 }
 
 type Read<'a, T> = Pin<Box<dyn Future<Output = Result<T, &'static str>> + Send + 'a>>;
 
-/// Each message's location labels, read a few at a time, in order.
 async fn locations<'a>(
     remote: &'a impl Remote,
     ids: impl Iterator<Item = &'a str>,
 ) -> Vec<Result<Vec<String>, &'static str>> {
-    // Boxed before streaming: a closure returning borrowed futures is not
-    // general enough for the backend's Send futures.
     let reads: Vec<Read<'a, Vec<String>>> = ids
         .map(|id| -> Read<'a, Vec<String>> {
             Box::pin(async move { location(&remote.labels(id).await?) })
@@ -145,7 +124,6 @@ async fn locate_with(remote: &impl Remote, ids: &[String]) -> Vec<Located> {
         .collect()
 }
 
-/// One message on its way: the labels it has now, and what has happened.
 struct Move {
     current: Vec<String>,
     wanted: Vec<String>,
@@ -153,8 +131,6 @@ struct Move {
     failed: Option<&'static str>,
 }
 
-/// The labels after trash or untrash: Gmail answers the message, and a reply
-/// without its labels is read again rather than guessed.
 async fn labels_after(
     remote: &impl Remote,
     id: &str,
@@ -166,8 +142,6 @@ async fn labels_after(
     }
 }
 
-/// Untrash or trash every move that needs it, one message per call (the
-/// endpoints take one id).
 async fn trash_phase(remote: &impl Remote, items: &[PlaceItem], moves: &mut [Move], trash: bool) {
     for (item, entry) in items.iter().zip(moves.iter_mut()) {
         if entry.failed.is_some()
@@ -200,8 +174,6 @@ fn trashing(entry: &Move) -> bool {
         && entry.wanted.iter().any(|label| label == TRASH)
 }
 
-/// Every remaining label difference, one `batchModify` per equal change. A
-/// message still to be trashed waits: trashing may change its labels.
 async fn modify_phase(remote: &impl Remote, items: &[PlaceItem], moves: &mut [Move]) {
     let mut groups: BTreeMap<(Vec<String>, Vec<String>), Vec<usize>> = BTreeMap::new();
     for (index, entry) in moves.iter().enumerate() {
@@ -255,8 +227,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
             }
         })
         .collect();
-    // Out of the trash first, so labels land on a message Gmail lists again;
-    // into the trash last, then whatever trashing changed is set right.
     trash_phase(remote, items, &mut moves, false).await;
     modify_phase(remote, items, &mut moves).await;
     trash_phase(remote, items, &mut moves, true).await;
@@ -316,7 +286,6 @@ impl Remote for Live<'_> {
 }
 
 impl Session {
-    /// The account must be a registered Gmail account before any credential is read.
     async fn live(&self, account: &Account) -> Result<Live<'_>, &'static str> {
         let id = field(&json!({"accountId":account.id}), "accountId", true)?.to_lowercase();
         let accounts = tokio::task::spawn_blocking(crate::account::list_readonly)
@@ -359,8 +328,6 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// Gmail in memory: labels per message, every write recorded. Trashing
-    /// takes the message out of the Inbox, which Gmail's trash may also do.
     struct Fake {
         labels: Mutex<HashMap<String, Vec<String>>>,
         writes: Mutex<Vec<(String, Value)>>,
@@ -670,7 +637,6 @@ mod tests {
         refused.refuse = Some("gmail_forbidden");
         let outcome = place_with(&refused, &[item("m1", &["INBOX"])]).await;
         assert_eq!(outcome, vec![Err("gmail_forbidden")]);
-        // The untrash was refused, so its labels were never modified.
         assert_eq!(refused.writes().len(), 1);
     }
 

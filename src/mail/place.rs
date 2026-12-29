@@ -1,9 +1,3 @@
-//! Undo history: where messages are now (`mail.locate`) and putting them back
-//! (`mail.place`). A place is an opaque, provider-specific object; this module
-//! owns the provider-neutral request shapes and checks, and each provider owns
-//! its place: `validate_place`, `locate` and `place` in
-//! `providers::gmail::place`, `providers::imap::place`, `providers::jmap::place`,
-//! `providers::m365::place` and `providers::hey_place`.
 use super::types::opaque_id;
 use super::{Account, Provider};
 use serde_json::{Map, Value, json};
@@ -11,16 +5,10 @@ use std::{collections::HashSet, future::Future, pin::Pin};
 
 const MAX_ITEMS: usize = 1_000;
 const MAX_ACCOUNT: usize = 8192;
-/// A place arrives from the UI: its serialized size is bounded before a
-/// provider reads its shape.
 pub(crate) const MAX_PLACE_BYTES: usize = 64 * 1024;
 
-/// One message's place now, or the error code that kept it unread.
 pub(crate) type Located = Result<Value, &'static str>;
 
-/// A message put at its place. `new_id` is its id afterwards (the same id on
-/// providers with stable ids); `moved` is false when it was already there and
-/// nothing was written.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Placed {
     pub new_id: String,
@@ -38,9 +26,7 @@ pub(crate) struct PlaceItem {
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct LocateRequest {
     pub account: Account,
-    /// Unique, validated ids in first-request order.
     pub ids: Vec<String>,
-    /// The request's ids as sent, repeats included: one answer each.
     pub requested: Vec<String>,
 }
 
@@ -52,10 +38,6 @@ pub(crate) struct PlaceRequest {
 
 type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<Vec<T>, &'static str>> + Send + 'a>>;
 
-/// The per-provider halves. A provider is handed validated, unique ids (and,
-/// for `place`, places that passed its own `validate_place`) and answers one
-/// entry per input, in input order. A whole-call `Err` means nothing more
-/// specific can be said for any message.
 pub(crate) trait Places: Send + Sync {
     fn locate<'a>(&'a self, account: &'a Account, ids: &'a [String]) -> Answer<'a, Located>;
     fn place<'a>(
@@ -65,8 +47,6 @@ pub(crate) trait Places: Send + Sync {
     ) -> Answer<'a, PlaceOutcome>;
 }
 
-/// The exact shape of a provider's place. Every provider refuses unknown keys
-/// and out-of-range values rather than guessing what a damaged place meant.
 pub(crate) fn validate_place(provider: Provider, place: &Value) -> Result<(), &'static str> {
     if !place.is_object()
         || serde_json::to_vec(place).map_or(true, |bytes| bytes.len() > MAX_PLACE_BYTES)
@@ -95,7 +75,6 @@ fn params_object<'a>(
     Ok(object)
 }
 
-/// `accountId` is required: an undo step never falls back to the active account.
 fn account(
     object: &Map<String, Value>,
     resolve: impl FnOnce(&str) -> Result<Account, &'static str>,
@@ -140,8 +119,6 @@ pub(crate) fn locate_request(
     })
 }
 
-/// Every item is checked before any provider is asked: a malformed later
-/// place must never let an earlier message move.
 pub(crate) fn place_request(
     params: &Value,
     resolve: impl FnOnce(&str) -> Result<Account, &'static str>,
@@ -157,7 +134,6 @@ pub(crate) fn place_request(
     for value in values {
         let item = params_object(value, &["id", "place"])?;
         let id = message_id(account.provider, &item["id"])?;
-        // One message, one destination: a repeat could only mean two places.
         if !seen.insert(id.clone()) {
             return Err("invalid_params");
         }
@@ -183,7 +159,6 @@ pub(crate) async fn locate_with(
         .iter()
         .map(|id| {
             let index = request.ids.iter().position(|unique| unique == id);
-            // Whatever locate says must be something place accepts.
             match index.map(|index| &located[index]) {
                 Some(Ok(place)) => match validate_place(request.account.provider, place) {
                     Ok(()) => json!({"id":id,"place":place}),
@@ -197,8 +172,6 @@ pub(crate) async fn locate_with(
     Ok(json!({"places":rows}))
 }
 
-/// Answers the result and whether caches may now be stale. Any item that did
-/// not end as a plain no-op may have written something.
 pub(crate) async fn place_with(
     request: &PlaceRequest,
     places: &impl Places,

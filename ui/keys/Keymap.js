@@ -78,8 +78,6 @@ var BINDINGS = [
     group: "Acting", label: "Archive (in Archive: move to Inbox)",
     hint: { list: "archive", reader: "archive" },
     inverse: { action: "unarchive", hint: "move to inbox" } },
-  // Delete as well, because that is the key a desktop mail client deletes
-  // with. The hint stays `d`: one key per verb in the hint row.
   { id: "trash", keys: ["d", "Delete"], contexts: MAIL,
     hintKey: "d",
     group: "Acting", label: "Move to trash (in the trash: restore)",
@@ -87,8 +85,6 @@ var BINDINGS = [
     inverse: { action: "untrash", hint: "restore" } },
   { id: "star", keys: ["s"], contexts: MAIL,
     group: "Acting", label: "Star or unstar" },
-  // Super, the way the desktop's own undo reads, and Alt+Z is already undo
-  // send. Only moves and deletes are kept (`UndoHistory.recordsMove`).
   { id: "undoMove", keys: ["Meta+Z"], contexts: MAIL,
     group: "Acting", label: "Undo the last move or delete" },
   { id: "redoMove", keys: ["Meta+Shift+Z"], contexts: MAIL,
