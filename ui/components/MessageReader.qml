@@ -34,6 +34,8 @@ Item {
   readonly property color canvasLinkColor: "#0969da"
   readonly property color canvasQuoteColor: "#59636e"
   readonly property real canvasPadding: Style.space(16)
+  readonly property real canvasGutter: Style.space(6)
+  readonly property real canvasLeadingGutter: Math.max(0, root.canvasGutter - Math.max(0, root.leadingBoundaryOverlap - 1))
   // A reading face for the message, where the theme's is monospace.
   readonly property string canvasFontFamily: "Adwaita Sans"
   // Which of the three ways of reading a message this window is set to. The
@@ -110,6 +112,21 @@ Item {
     if (opened === "") return
     if (root.service && typeof root.service.openExternal === "function")
       root.service.openExternal(opened)
+  }
+
+  function imageAt(x, y) {
+    var at = bodyText.positionAt(x, y)
+    for (var p = at; p >= Math.max(0, at - 1); p--) {
+      if (p >= bodyText.length || bodyText.getText(p, p + 1) !== "\ufffc") continue
+      var from = bodyText.positionToRectangle(p)
+      var to = bodyText.positionToRectangle(p + 1)
+      if (y < from.y || y > from.y + from.height) continue
+      if (to.y === from.y && (x < Math.min(from.x, to.x) || x > Math.max(from.x, to.x))) continue
+      var drawn = bodyText.getFormattedText(p, p + 1).match(/<img[^>]*\ssrc="([^"]*)"/)
+      var source = drawn ? drawn[1].replace(/&amp;/g, "&") : ""
+      if (Html.isPreparedImage(source)) return source
+    }
+    return ""
   }
 
   function openImageMarker(source) {
@@ -644,7 +661,7 @@ Item {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     visible: !!root.summary
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: OverlayScrollBar {}
 
     // The meeting in the message, drawn as a meeting. Inside the flickable
     // rather than pinned above it: a recurring invitation with a dozen guests
@@ -700,9 +717,10 @@ Item {
     }
 
     Rectangle {
-      x: bodyText.x - root.canvasPadding
+      x: Math.max(root.canvasLeadingGutter, bodyText.x - root.canvasPadding)
       y: bodyText.y - root.canvasPadding
-      width: bodyText.width + 2 * root.canvasPadding
+      width: Math.min(bodyFlick.width - root.canvasGutter,
+        bodyText.x + bodyText.width + root.canvasPadding) - x
       height: bodyText.height + 2 * root.canvasPadding
       radius: Style.space(6)
       color: root.canvasColor
@@ -790,7 +808,8 @@ Item {
         cursorShape: bodyText.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.IBeamCursor
         onPressed: function(mouse) {
           var scene = bodyText.mapToGlobal(mouse.x, mouse.y)
-          textMenu.openAt(bodyText, scene.x, scene.y, bodyText.linkAt(mouse.x, mouse.y))
+          textMenu.openAt(bodyText, scene.x, scene.y, bodyText.linkAt(mouse.x, mouse.y),
+            root.imageAt(mouse.x, mouse.y))
         }
         onWheel: function(wheel) {
           if (!(wheel.modifiers & Qt.ControlModifier)) {
@@ -880,13 +899,12 @@ Item {
       boundsBehavior: Flickable.StopAtBounds
       flickableDirection: Flickable.VerticalFlick
       WheelScroller { view: attachmentFlick }
-      ScrollBar.vertical: ScrollBar { id: attachmentScrollBar; policy: ScrollBar.AsNeeded }
+      ScrollBar.vertical: OverlayScrollBar { id: attachmentScrollBar }
 
       Column {
         id: attachmentRows
         // Keep the last action clear of the scrollbar's pointer target.
-        width: parent.width - (attachmentScrollBar.visible
-          ? attachmentScrollBar.width + Style.space(4) : 0)
+        width: parent.width - attachmentScrollBar.width - Style.space(4)
         spacing: Style.space(4)
 
         Repeater {
@@ -1170,6 +1188,8 @@ Item {
       if (root.service && typeof root.service.copyText === "function") root.service.copyText(text)
     }
     onOpenLinkRequested: function(url) { root.openLink(url) }
+    onCopyImageRequested: function(source) { if (root.service) root.service.copyImage(source) }
+    onSaveImageRequested: function(source) { if (root.service) root.service.saveImage(source) }
   }
 
   // The subject's own menu: one row, the subject as written. Beside the
@@ -1188,6 +1208,9 @@ Item {
 
   ImagePopover {
     id: imagePopover
+    onMenuRequested: function(sceneX, sceneY) {
+      textMenu.openAt(bodyText, sceneX, sceneY, "", imagePopover.source)
+    }
     textColor: root.textColor
     dimColor: root.dimColor
     popupBackgroundColor: root.popupBackgroundColor

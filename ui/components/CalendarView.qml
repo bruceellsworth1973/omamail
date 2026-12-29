@@ -650,6 +650,7 @@ Item {
               clip: true
               model: viewSelector.popup.visible ? viewSelector.delegateModel : null
               currentIndex: viewSelector.highlightedIndex
+              ScrollBar.vertical: OverlayScrollBar {}
             }
             background: Rectangle {
               color: root.backgroundColor
@@ -1138,7 +1139,7 @@ Item {
       clip: true
       spacing: Style.space(6)
       model: root.agendaEvents
-      ScrollBar.vertical: ScrollBar {}
+      ScrollBar.vertical: OverlayScrollBar {}
       Text {
         anchors.centerIn: parent
         width: parent.width - Style.space(24)
@@ -1270,7 +1271,7 @@ Item {
         contentHeight: overflowEvents.height
         contentWidth: width
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: overflowScroll.contentHeight > overflowScroll.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+        ScrollBar.vertical: OverlayScrollBar {}
         WheelScroller { view: overflowScroll }
         Column {
           id: overflowEvents

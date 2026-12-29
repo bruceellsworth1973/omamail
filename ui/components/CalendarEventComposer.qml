@@ -237,7 +237,7 @@ Rectangle {
         clip: true
         model: option.popup.visible ? option.delegateModel : null
         currentIndex: option.highlightedIndex
-        QQC.ScrollBar.vertical: QQC.ScrollBar {}
+        QQC.ScrollBar.vertical: OverlayScrollBar {}
       }
       background: Rectangle {
         color: root.backgroundColor
@@ -590,11 +590,12 @@ Rectangle {
     anchors.right: parent.right
     anchors.bottom: editorFooter.top
     anchors.margins: Style.space(18)
-    contentWidth: width
+    anchors.rightMargin: 0
+    contentWidth: width - Style.space(18)
     contentHeight: form.implicitHeight
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
+    QQC.ScrollBar.vertical: OverlayScrollBar {}
 
     Column {
       id: form
@@ -756,7 +757,7 @@ Rectangle {
             model: calendarSelector.popup.visible ? calendarSelector.delegateModel : null
             currentIndex: calendarSelector.highlightedIndex
             boundsBehavior: Flickable.StopAtBounds
-            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            QQC.ScrollBar.vertical: OverlayScrollBar {}
           }
           background: Rectangle {
             color: root.backgroundColor

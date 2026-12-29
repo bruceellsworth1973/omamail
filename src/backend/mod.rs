@@ -297,13 +297,7 @@ impl Session {
                 .and_then(Value::as_str)
                 .ok_or("invalid_params")?;
             return if method == "public.image" {
-                let data_uri = crate::public_http::image(url).await?;
-                let stored = tokio::task::spawn_blocking(move || {
-                    crate::public_http::image_files::store(&data_uri)
-                })
-                .await
-                .map_err(|_| "worker_failed")??;
-                Ok(json!({"data":stored}))
+                Ok(json!({"data":crate::public_http::image(url).await?}))
             } else {
                 Ok(json!({"status":crate::public_http::unsubscribe(url).await?}))
             };

@@ -2258,6 +2258,70 @@ Item {
     })
   }
 
+  function storeImage(source, open, callback) {
+    if (!Html.isPreparedImage(source)) {
+      fail("That image is not available")
+      return
+    }
+    if (!backend || !backend.ready) {
+      fail("Mail backend unavailable")
+      return
+    }
+    var type = Html.preparedImageType(source)
+    var filename = "image." + (type === "jpeg" ? "jpg" : type)
+    function failed(failure) {
+      console.warn("omamail: image " + (open ? "copy" : "download") + ": "
+        + String(failure && failure.message || "no answer"))
+      root.fail(failure && failure.message === "attachment_too_large"
+        ? "That image is larger than 20 MB"
+        : (open ? "That image could not be copied" : "That image could not be saved"))
+    }
+    function store(data) {
+      root.backend.call("attachment.store", { filename: filename, data: data, open: open },
+        function(result, failure) {
+          if (!root) return
+          if (failure || !result || !result.path) failed(failure)
+          else callback(String(result.path))
+        })
+    }
+    clearNotice()
+    var original = Html.originalImagePath(source)
+    if (original === "") {
+      store(String(source).substring(String(source).indexOf(",") + 1))
+      return
+    }
+    backend.call("attachment.read", { path: original }, function(file, failure) {
+      if (!root) return
+      if (failure || !file || !file.data) failed(failure)
+      else store(String(file.data))
+    })
+  }
+
+  function saveImage(source) {
+    storeImage(source, false, function(path) {
+      var at = path.lastIndexOf("/")
+      root.note("Saved " + path.substring(at + 1) + " to " + path.substring(0, at))
+    })
+  }
+
+  function copyImage(source) {
+    function copy(path) {
+      root.platform.copyImageFile("image/" + Html.preparedImageType(source), path, function(result) {
+        if (!root) return
+        if (result && result.ok === true) {
+          root.note("Image copied")
+          return
+        }
+        console.warn("omamail: image copy: " + String(result && result.error || "no answer"))
+        root.fail("That image could not be copied")
+      })
+    }
+    clearNotice()
+    var original = Html.originalImagePath(source)
+    if (original !== "") copy(original)
+    else storeImage(source, true, copy)
+  }
+
   // Which attachments are being saved right now, so the row that asked can
   // show it and refuse a second click. Re-assigned rather than written into: a
   // binding on a `var` does not notice a key appearing inside the object it is

@@ -402,7 +402,7 @@ Item {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: OverlayScrollBar {}
 
     Item {
       width: timeline.width

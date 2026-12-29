@@ -80,7 +80,7 @@ Item {
       contentHeight: list.implicitHeight
       clip: true
       boundsBehavior: Flickable.StopAtBounds
-      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+      ScrollBar.vertical: OverlayScrollBar {}
       focus: true
 
       Keys.onPressed: function(event) {

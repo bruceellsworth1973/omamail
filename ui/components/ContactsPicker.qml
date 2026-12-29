@@ -144,7 +144,7 @@ Item {
         implicitHeight: Math.min(contentHeight, Style.space(280))
         clip: true
         model: root.filteredContacts
-        QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
+        QQC.ScrollBar.vertical: OverlayScrollBar {}
 
         delegate: Rectangle {
           id: contactRow

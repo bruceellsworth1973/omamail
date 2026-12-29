@@ -266,20 +266,28 @@ fn image_data(response: Response) -> Result<String, &'static str> {
     }
     shown(mime, &data)
 }
+fn store_shown(data_uri: &str, original: &[u8]) -> Result<String, &'static str> {
+    let url = image_files::store(data_uri)?;
+    image_files::keep_original(&url, original)?;
+    Ok(url)
+}
 pub async fn embedded_image(data: Vec<u8>) -> Result<String, &'static str> {
     if data.len() > MAX_EMBEDDED_IMAGE {
         return Err("public_image_refused");
     }
     let mime = sniffed(&data).ok_or("public_image_refused")?;
     let _one_decode_at_a_time = downscale::slot().await;
-    tokio::task::spawn_blocking(move || image_files::store(&shown(mime, &data)?))
+    tokio::task::spawn_blocking(move || store_shown(&shown(mime, &data)?, &data))
         .await
         .map_err(|_| "worker_failed")?
 }
 pub async fn image(url: &str) -> Result<String, &'static str> {
     let response = fetch(url, MAX_IMAGE).await?;
     let _one_decode_at_a_time = downscale::slot().await;
-    tokio::task::spawn_blocking(move || image_data(response))
+    tokio::task::spawn_blocking(move || {
+        let original = response.body.clone();
+        store_shown(&image_data(response)?, &original)
+    })
         .await
         .map_err(|_| "worker_failed")?
 }

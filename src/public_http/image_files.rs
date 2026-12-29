@@ -14,6 +14,8 @@ static IMAGE_DIRECTORY: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     })
 });
 
+const ORIGINALS: &str = "original";
+
 const EXTENSIONS: [(&str, &str); 5] = [
     ("image/png", "png"),
     ("image/jpeg", "jpg"),
@@ -79,8 +81,23 @@ fn store_in(directory: &Path, data_uri: &str) -> Result<String, &'static str> {
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     );
+    let path = write_once(directory, &name, &bytes)?;
+    Ok(file_url(&path))
+}
+
+pub fn keep_original(url: &str, bytes: &[u8]) -> Result<(), &'static str> {
+    let directory = IMAGE_DIRECTORY
+        .as_deref()
+        .filter(|directory| is_stored_in(directory, url))
+        .ok_or("public_image_store_unavailable")?;
+    let name = url.rsplit('/').next().ok_or("public_image_refused")?;
+    write_once(&directory.join(ORIGINALS), name, bytes)?;
+    Ok(())
+}
+
+fn write_once(directory: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, &'static str> {
     prepare_image_directory(directory)?;
-    let path = directory.join(&name);
+    let path = directory.join(name);
     if !path.is_file() {
         let staging = directory.join(format!(".{name}.{}", std::process::id()));
         let mut options = std::fs::OpenOptions::new();
@@ -93,14 +110,14 @@ fn store_in(directory: &Path, data_uri: &str) -> Result<String, &'static str> {
         let mut file = options
             .open(&staging)
             .map_err(|_| "public_image_store_unavailable")?;
-        file.write_all(&bytes)
+        file.write_all(bytes)
             .map_err(|_| "public_image_store_unavailable")?;
         std::fs::rename(&staging, &path).map_err(|_| {
             let _ = std::fs::remove_file(&staging);
             "public_image_store_unavailable"
         })?;
     }
-    Ok(file_url(&path))
+    Ok(path)
 }
 
 pub fn is_stored(value: &str) -> bool {
@@ -126,11 +143,14 @@ fn is_stored_in(directory: &Path, value: &str) -> bool {
 }
 
 pub fn clear() {
-    if let Some(directory) = IMAGE_DIRECTORY.as_deref()
-        && let Ok(entries) = std::fs::read_dir(directory)
-    {
-        for entry in entries.flatten() {
-            let _ = std::fs::remove_file(entry.path());
+    let Some(directory) = IMAGE_DIRECTORY.as_deref() else {
+        return;
+    };
+    for directory in [directory.join(ORIGINALS), directory.to_owned()] {
+        if let Ok(entries) = std::fs::read_dir(directory) {
+            for entry in entries.flatten() {
+                let _ = std::fs::remove_file(entry.path());
+            }
         }
     }
 }

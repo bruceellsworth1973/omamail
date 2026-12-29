@@ -37,7 +37,7 @@ Column {
     contentWidth: width
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.vertical: OverlayScrollBar {}
     WheelScroller { view: reminderScroll }
     Column {
       id: entries

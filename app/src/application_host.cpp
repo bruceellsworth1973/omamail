@@ -3,6 +3,7 @@
 #include "resource_check.h"
 
 #include <QClipboard>
+#include <QImageReader>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -100,6 +101,20 @@ bool ApplicationHost::setClipboard(const QString &text)
 {
     if (!QGuiApplication::instance() || !QGuiApplication::clipboard()) return false;
     QGuiApplication::clipboard()->setText(text);
+    return true;
+}
+
+bool ApplicationHost::setClipboardImage(const QString &path)
+{
+    if (!QGuiApplication::instance() || !QGuiApplication::clipboard()) return false;
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QImage image = reader.read();
+    if (image.isNull()) {
+        qWarning("omamail: image copy: %s: %s", qUtf8Printable(path), qUtf8Printable(reader.errorString()));
+        return false;
+    }
+    QGuiApplication::clipboard()->setImage(image);
     return true;
 }
 

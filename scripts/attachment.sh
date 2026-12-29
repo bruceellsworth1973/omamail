@@ -4,6 +4,7 @@
 #   attachment.sh read <path>
 #   attachment.sh clipboard <dir>
 #   attachment.sh pick
+#   attachment.sh copy <mime> <path>
 #   attachment.sh forget <dir> <path>
 #
 # One JSON object on stdout. Quickshell's Process.write() never closes stdin,
@@ -279,6 +280,26 @@ pick_files() {
   emit_paths "$list"
 }
 
+copy_image() {
+  mime=$1
+  path=$2
+  case "$mime" in
+    image/png|image/jpeg|image/gif|image/webp|image/bmp) ;;
+    *) fail_json "That is not an image" ;;
+  esac
+  if [ ! -f "$path" ] || [ ! -r "$path" ]; then
+    fail_json "The image file could not be read: $path"
+  fi
+  if command -v wl-copy >/dev/null 2>&1; then
+    wl-copy --type "$mime" < "$path" >/dev/null 2>&1 || fail_json "wl-copy failed with exit code $?"
+  elif command -v xclip >/dev/null 2>&1; then
+    xclip -selection clipboard -t "$mime" -i "$path" >/dev/null 2>&1 || fail_json "xclip failed with exit code $?"
+  else
+    fail_json "Neither wl-copy nor xclip is installed"
+  fi
+  printf '{"ok":true}\n'
+}
+
 command=${1:-}
 case "$command" in
   read)
@@ -292,12 +313,16 @@ case "$command" in
   pick)
     pick_files
     ;;
+  copy)
+    [ -n "${2:-}" ] && [ -n "${3:-}" ] || fail_json "The image file could not be read"
+    copy_image "$2" "$3"
+    ;;
   forget)
     [ -n "${2:-}" ] && [ -n "${3:-}" ] || fail_json "That file is not a draft attachment"
     forget_file "$2" "$3"
     ;;
   *)
-    printf '%s\n' 'usage: attachment.sh read <path> | clipboard <dir> | pick | forget <dir> <path>' >&2
+    printf '%s\n' 'usage: attachment.sh read <path> | clipboard <dir> | pick | copy <mime> <path> | forget <dir> <path>' >&2
     exit 2
     ;;
 esac
