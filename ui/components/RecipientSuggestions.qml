@@ -14,7 +14,6 @@ Rectangle {
   required property string panelFontFamily
 
   property int currentIndex: -1
-  // Moving the selection from the keyboard puts out the mouse's hover.
   readonly property HoverGate hoverGate: HoverGate {}
 
   signal chosen(var contact)

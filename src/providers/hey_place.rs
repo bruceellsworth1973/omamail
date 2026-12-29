@@ -1,25 +1,3 @@
-//! Undo history for HEY. A place is `{"box": <kind>, "seen": <bool>}`: the box
-//! a posting is in, by the kind `hey box` answers (`imbox`, `feedbox`,
-//! `trailbox`, `asidebox`, `laterbox`, `bubblebox`), or `trash`, and whether
-//! the box listing showed it seen. The Trash is read through a search that
-//! answers no seen state, so a Trash place has no `seen`. Posting ids are
-//! stable, so a placed message keeps its id. See `crate::mail::place` and docs/BACKEND.md
-//! "Undo history" for the contract every provider keeps.
-//!
-//! The HEY CLI answers no box for a single posting, so a posting is found by
-//! reading the boxes page by page, then the Trash through `hey search --in
-//! trash`, stopping as soon as every posting asked about has been seen. One
-//! that is in none of them (Spam, a bundle, the Screener) has no place this
-//! can name or put back: `undo_unsupported`.
-//!
-//! Putting a posting back writes only when its box differs: `hey trash` into
-//! the Trash, `hey move --to <kind>` into any box but Bubble Up, which is a
-//! scheduled time `move` cannot set (`undo_unsupported`). HEY marks a thread
-//! seen when it moves into any box but the Imbox, so a thread that was unseen
-//! is marked unseen again: by the listing it was just read from, or, out of
-//! the Trash, by the place's `seen`. Read state is never otherwise written. It
-//! also silently leaves out of Reply Later a thread that
-//! cannot be replied to, so a move there is read back before it counts.
 use crate::mail::place::{Located, PlaceItem, PlaceOutcome, Placed};
 use crate::mail::{Account, Provider};
 use serde_json::{Value, json};
@@ -30,11 +8,9 @@ const IMBOX: &str = "imbox";
 const LATER: &str = "laterbox";
 const BUBBLE: &str = "bubblebox";
 const TRASH: &str = "trash";
-/// Every place, in the order a posting is looked for.
 const PLACES: [&str; 7] = [
     IMBOX, "feedbox", "trailbox", "asidebox", LATER, BUBBLE, TRASH,
 ];
-/// The CLI's own bound for reading a whole box (`--all`).
 const MAX_PAGES: usize = 100;
 const MAX_CURSOR: usize = 4096;
 const LIMIT: usize = 16 * 1024 * 1024;
@@ -42,8 +18,6 @@ const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
 const INVALID: &str = "mail_place_invalid_response";
 
-/// The box of a place and the seen state it records, refused unless exactly
-/// what `locate` produces: `seen` is a boolean, and never beside the Trash.
 fn place_box(place: &Value) -> Result<(&'static str, Option<bool>), &'static str> {
     let object = place.as_object().ok_or("invalid_params")?;
     if object.keys().any(|key| key != "box" && key != "seen") {
@@ -72,14 +46,10 @@ fn place_of(found: Found) -> Value {
     }
 }
 
-/// The exact shape of a HEY place; unknown keys and out-of-range values are
-/// refused (`invalid_params` or an `undo_*` code), never guessed at.
 pub(crate) fn validate_place(place: &Value) -> Result<(), &'static str> {
     place_box(place).map(|_| ())
 }
 
-/// Where a posting is: its box, and whether it has been seen where the
-/// listing says (a Trash search answers no seen state).
 #[derive(Clone, Copy, Debug)]
 struct Found {
     kind: &'static str,
@@ -88,11 +58,8 @@ struct Found {
 
 type Reply<'a> = Pin<Box<dyn Future<Output = Result<Value, &'static str>> + Send + 'a>>;
 
-/// The account-bound HEY CLI commands a place needs; tests answer them in memory.
 trait Remote: Send + Sync {
-    /// A read-only listing, `hey box` or `hey search`: its envelope's `data`.
     fn read(&self, args: Vec<String>) -> Reply<'_>;
-    /// A mutation, settled once HEY acknowledged it.
     fn write(&self, args: Vec<String>) -> Reply<'_>;
 }
 
@@ -104,7 +71,6 @@ fn numeric(value: &str) -> bool {
     !value.is_empty() && value.len() <= 32 && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// A posting id as HEY answers it: a number, or digits in a string.
 fn posting_of(value: &Value) -> Option<String> {
     let text = match value {
         Value::Number(number) => number.as_u64()?.to_string(),
@@ -127,12 +93,9 @@ fn page_args(kind: &str, cursor: &str) -> Vec<String> {
 
 type Page = (Vec<(String, Found)>, String);
 
-/// One page of a box or of the Trash: its postings and the cursor after it,
-/// empty at the end. A box that answers as another kind is not believed.
 fn page(kind: &'static str, cursor: &str, data: &Value) -> Result<Page, &'static str> {
     if kind == TRASH {
         let rows = data.as_array().ok_or(INVALID)?;
-        // A search row without an id has no box item to act on.
         let found = rows
             .iter()
             .filter_map(|row| posting_of(&row["id"]))
@@ -158,7 +121,6 @@ fn page(kind: &'static str, cursor: &str, data: &Value) -> Result<Page, &'static
         .iter()
         .filter_map(|row| {
             let posting = posting_of(&row["id"])?;
-            // A missing `seen` means unseen.
             let seen = Some(row["seen"] == true);
             Some((posting, Found { kind, seen }))
         })
@@ -177,9 +139,6 @@ fn page(kind: &'static str, cursor: &str, data: &Value) -> Result<Page, &'static
     Ok((found, next))
 }
 
-/// Where each posting is, looking through `kinds` in order and stopping once
-/// every posting has been found. A posting no listing showed is
-/// `undo_unsupported`, or the error of a listing that could not be read.
 async fn scan(
     remote: &impl Remote,
     postings: &[&str],
@@ -251,19 +210,15 @@ async fn locate_with(remote: &impl Remote, ids: &[String]) -> Vec<Located> {
         .collect()
 }
 
-/// One posting on its way: where it is, where it goes, and what happened.
 struct Move<'a> {
     posting: &'a str,
     current: Option<Found>,
     wanted: &'static str,
-    /// The seen state the place recorded, if its listing had one.
     seen: Option<bool>,
     moved: bool,
     failed: Option<&'static str>,
 }
 
-/// One command for the listed moves, each posting named once between
-/// `command` and `tail`.
 async fn write_all(
     remote: &impl Remote,
     moves: &[Move<'_>],
@@ -324,7 +279,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
         if current.kind == entry.wanted {
             continue;
         }
-        // Bubble Up is a time, which `move` cannot set.
         if entry.wanted == BUBBLE {
             entry.failed = Some("undo_unsupported");
             continue;
@@ -344,8 +298,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
             }
         }
     }
-    // Reply Later leaves out a thread that cannot be replied to and still
-    // answers success: only a thread read back from it is there.
     if let Some(members) = groups.get(LATER) {
         let landed: Vec<&str> = members
             .iter()
@@ -364,9 +316,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
             }
         }
     }
-    // HEY marks a thread seen when it lands in any box but the Imbox; the
-    // Trash keeps it as it was. The seen state the thread had just before the
-    // move is kept; out of the Trash, which answers none, the place's is.
     let unseen: Vec<usize> = moves
         .iter()
         .enumerate()
@@ -404,8 +353,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
         .collect()
 }
 
-/// The official CLI, with the envelope checked the way every HEY read is:
-/// a refusal can still exit 0, and diagnostics are never forwarded.
 async fn run(program: &str, args: &[String], timeout: Duration) -> Result<Value, &'static str> {
     let output = crate::process::async_run::run(program, args, b"", timeout, LIMIT).await?;
     if !output.success {
@@ -433,8 +380,6 @@ impl Remote for Live {
     }
 }
 
-/// The executable must be the one on the path and signed in as this account
-/// before any posting is read or moved.
 async fn live(account: &Account) -> Result<Live, &'static str> {
     if account.provider != Provider::Hey {
         return Err("invalid_params");
@@ -444,8 +389,6 @@ async fn live(account: &Account) -> Result<Live, &'static str> {
     Ok(Live { program })
 }
 
-/// Read-only, live from the server: one entry per id, in order. `ids` are
-/// unique and already pass `crate::mail::action::validate_message_id`.
 pub(crate) async fn locate(
     account: &Account,
     ids: &[String],
@@ -454,9 +397,6 @@ pub(crate) async fn locate(
     Ok(locate_with(&live, ids).await)
 }
 
-/// Moves each message to its place: one entry per item, in order. Places have
-/// passed `validate_place`; a message already there is `Placed { new_id: id,
-/// moved: false }` with no write.
 pub(crate) async fn place(
     account: &Account,
     items: &[PlaceItem],
@@ -472,10 +412,6 @@ mod tests {
 
     const PAGE: usize = 2;
 
-    /// The HEY CLI in memory: each posting's box and seen state, two
-    /// postings to a page, every command recorded. A move into any box but
-    /// the Imbox marks a thread seen, as HEY does; `spam` is a box no command
-    /// lists.
     struct Fake {
         postings: Mutex<BTreeMap<u64, (&'static str, bool)>>,
         reads: Mutex<Vec<Vec<String>>>,
@@ -680,7 +616,6 @@ mod tests {
             assert_eq!(validate_place(place), Ok(()));
         }
         assert!(remote.writes().is_empty());
-        // The Feed's second page was followed with its cursor.
         assert!(
             remote
                 .reads()
@@ -900,7 +835,6 @@ mod tests {
         );
         assert_eq!(remote.now(1), ("feedbox", false));
         assert_eq!(remote.now(2), ("feedbox", true));
-        // Into the Imbox HEY keeps the seen state itself.
         assert_eq!(place_with(&remote, &[item(1, IMBOX)]).await, vec![moved(1)]);
         assert_eq!(remote.writes().len(), 3);
         assert_eq!(remote.now(1), (IMBOX, false));
@@ -943,14 +877,12 @@ mod tests {
             ]
         );
         assert_eq!(locate_with(&remote, &ids).await, before);
-        // A Trash place records nothing, so nothing is marked.
         let mut refused = fake(&[(1, TRASH, false)]);
         assert_eq!(
             place_with(&refused, &[item(1, "trailbox")]).await,
             vec![moved(1)]
         );
         assert_eq!(refused.writes().len(), 1);
-        // A refused unseen is reported, though the move was made.
         refused = fake(&[(1, TRASH, false)]);
         let mut place = item(1, "trailbox");
         place.place["seen"] = json!(false);

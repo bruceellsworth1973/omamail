@@ -461,8 +461,6 @@ Column {
 
   // --------------------------------------------------- default mail client
   //
-  // mailto: links go to whatever claimed them; scripts/default-mail.sh claims
-  // them or lets go.
 
   Text {
     id: mailClientHeading

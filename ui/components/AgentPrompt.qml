@@ -862,7 +862,6 @@ FocusScope {
       clip: true
       model: root.historyJobs
       keyNavigationEnabled: true
-      // The arrows move currentIndex, and that puts out the mouse's hover.
       readonly property HoverGate hoverGate: HoverGate {}
       onCurrentIndexChanged: hoverGate.keyboardMoved()
       spacing: Style.space(4)

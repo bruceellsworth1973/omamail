@@ -304,7 +304,6 @@ Item {
       compare(app.currentView, "reader")
     }
 
-    // Every row the list draws as the cursor's: the chosen fill.
     function markedRows(item, out) {
       var found = out || []
       if (!item) return found

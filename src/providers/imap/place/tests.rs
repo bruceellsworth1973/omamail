@@ -16,8 +16,6 @@ fn message(message_id: &str) -> Message {
     }
 }
 
-/// An IMAP account in memory: folders of UIDs, every command logged. A logged
-/// command starting with `refuse` gets a tagged NO.
 struct Fake {
     boxes: BTreeMap<String, BTreeMap<u32, Message>>,
     next: BTreeMap<String, u32>,
@@ -97,7 +95,6 @@ impl Remote for Fake {
         Box::pin(async move {
             let verb = if examine { "EXAMINE" } else { "SELECT" };
             self.record(format!("{verb} {folder}"))?;
-            // Like a server, INBOX in any case.
             let Some(name) = self.boxes.keys().find(|name| same(name, folder)) else {
                 return Err(REFUSED);
             };
@@ -318,7 +315,6 @@ async fn place_moves_and_takes_the_new_uid_from_copyuid() {
             "MOVE 2 Trash"
         ]
     );
-    // Read state travels with the message and is never written.
     assert_eq!(remote.boxes["Archive"][&41], inbox);
 }
 
@@ -326,7 +322,6 @@ async fn place_moves_and_takes_the_new_uid_from_copyuid() {
 async fn without_copyuid_the_new_uid_is_searched_among_what_arrived() {
     let mut remote = fake(&[
         ("INBOX", &[(1, message("<a@example.org>"))]),
-        // An older copy of the same message must not be taken.
         ("Archive", &[(40, message("<a@example.org>"))]),
     ]);
     remote.uidplus = false;
@@ -417,7 +412,6 @@ async fn messages_that_are_gone_or_replaced_are_lost_and_never_moved() {
     let outcomes = place_fake(
         &mut remote,
         &[
-            // The UID now names another message.
             item("1:INBOX", place_of("Archive", "<a@example.org>")),
             item("2:INBOX", place_of("Archive", "<b@example.org>")),
             item("3:Deleted Folder", place_of("Archive", "")),
@@ -483,7 +477,6 @@ async fn a_broken_connection_answers_every_open_item() {
     let items = [item("1:INBOX", place_of("Archive", "<a@example.org>"))];
     let mut answers = vec![None; 1];
     remote.refuse = Some("SELECT".into());
-    // A refusal is per message; the wire's other failures end the call.
     place_with(&mut remote, &items, &mut answers).await.unwrap();
     assert_eq!(answers, vec![Some(Err(REFUSED))]);
     assert_eq!(
@@ -520,13 +513,11 @@ async fn locate_and_place_cycles_are_exact() {
             .into_iter()
             .map(Result::unwrap)
             .collect();
-        // The user's action: everything to the archive.
         let action: Vec<PlaceItem> = current
             .iter()
             .map(|id| item(id, place_of("Archive", "")))
             .collect();
         let outcomes = place_fake(&mut remote, &action).await;
-        // A message without a Message-ID is only found again through COPYUID.
         let findable = if copyuid { 4 } else { 3 };
         assert_eq!(outcomes.iter().flatten().count(), findable);
         current = outcomes
@@ -545,7 +536,6 @@ async fn locate_and_place_cycles_are_exact() {
             } else {
                 ("redo", &after)
             };
-            // What undo and redo do first: read where the messages are now.
             assert!(
                 locate_fake(&mut remote, &current[..findable])
                     .await
@@ -574,8 +564,6 @@ async fn locate_and_place_cycles_are_exact() {
         let found = remote.find("<a@example.org>");
         assert_eq!(found, [current[0].clone()]);
         assert!(found[0].ends_with(":Archive"));
-        // Read state rode along untouched; the trash's \Deleted was cleared on
-        // the way out and a later return to the trash does not set it again.
         let (uid, _) = message_id(&current[0]).unwrap();
         assert!(remote.boxes["Archive"][&uid].seen);
         assert!(
@@ -639,8 +627,6 @@ fn fetched_reads_message_id_from_the_peeked_header_only() {
     );
 }
 
-// The real conversation, against a scripted peer.
-
 fn params(port: u16) -> Value {
     json!({"settings":{"imapHost":"127.0.0.1","imapPort":port,"username":"synthetic","insecure":true,"testPlaintext":true},"credential":"synthetic:password","oauth":false})
 }
@@ -655,8 +641,6 @@ fn header_fetch(uid: u32, message_id: &str) -> String {
     )
 }
 
-/// One connection: greeting, login and the capability check, then each
-/// command in order with its scripted reply.
 fn peer(
     listener: TcpListener,
     capabilities: &'static str,

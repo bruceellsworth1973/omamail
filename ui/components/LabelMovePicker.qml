@@ -25,7 +25,6 @@ Item {
   property string accountId: ""
   property var targets: []
   property int cursorIndex: 0
-  // Moving the cursor from the keyboard puts out the mouse's hover.
   readonly property HoverGate hoverGate: HoverGate {}
   readonly property bool opened: menu.opened
 

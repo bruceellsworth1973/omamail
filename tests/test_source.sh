@@ -41,9 +41,6 @@ if grep -rnE '\$\{[A-Za-z_][A-Za-z0-9_]*//' --include='*.sh' ../scripts; then
   fail "a /bin/sh script uses bash-only global parameter replacement"
 fi
 
-# 1. No hard-coded colours in QML. Every colour comes from the active Omarchy
-#    theme, or a light theme renders unreadable text. The reader's page is the
-#    one fixed palette: its text and background are fixed together.
 if grep -nE '(color|Color)\s*:\s*"#[0-9A-Fa-f]{3,8}"' -- "${QML_FILES[@]}" \
     | grep -vE '^components/MessageReader\.qml:[0-9]+:  readonly property color canvas(Text|Link|Quote)?Color: "#[0-9a-f]{6}"$'; then
   fail "hard-coded colour in QML: use Color.* or a colour passed in from App.qml"

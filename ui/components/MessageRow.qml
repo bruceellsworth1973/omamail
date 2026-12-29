@@ -75,7 +75,6 @@ Item {
   // and the lane flickered open and shut. A HoverHandler is passive and stays
   // hovered whatever the pointer is over inside the row.
   readonly property bool hot: rowHover.shown || hasCursor
-  // The list's, so moving its cursor from the keyboard puts out this hover.
   property HoverGate hoverGate: null
 
   PointerHover { id: rowHover; gate: root.hoverGate }
@@ -115,7 +114,6 @@ Item {
     anchors.leftMargin: Style.space(6)
     anchors.rightMargin: Style.space(6)
     radius: Style.cornerRadius
-    // The checkbox identifies bulk selection independently of the reader fill.
     color: root.selected || root.hasCursor || root.checked
       ? Style.selectedFillFor(root.textColor, root.accentColor)
       : (root.hot ? Style.hoverFillFor(root.textColor, root.accentColor) : "transparent")

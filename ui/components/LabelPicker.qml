@@ -41,7 +41,6 @@ Item {
   // because the list underneath it has changed: holding an index still would
   // leave the cursor on whatever row happened to inherit that position.
   property int cursorIndex: 0
-  // Moving the cursor from the keyboard puts out the mouse's hover.
   readonly property HoverGate hoverGate: HoverGate {}
 
   signal labelChosen(string labelId)

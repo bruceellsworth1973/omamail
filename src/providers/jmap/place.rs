@@ -1,16 +1,3 @@
-//! Undo history for JMAP. A place is
-//! `{"mailboxIds": {<id>: true, ...}, "keywords": {"$junk": bool, "$notjunk": bool}}`:
-//! every mailbox the email is in, and the two keywords that say whether it was
-//! marked as junk. Read, flagged and every other keyword describe the message,
-//! not where it is, and are never read into a place or written. Email ids are
-//! stable, so a placed email keeps its id.
-//!
-//! Putting an email back reads its mailboxes and keywords live and writes only
-//! what differs, in one `Email/set` update per email: `mailboxIds` replaced
-//! wholesale, `keywords/$junk` and `keywords/$notjunk` patched. A recorded
-//! mailbox the server no longer has is `undo_folder_gone`, checked with a live
-//! `Mailbox/get` before anything is written. See `crate::mail::place` and
-//! docs/BACKEND.md "Undo history" for the contract every provider keeps.
 use super::mailbox::{Context, Snapshot, argument};
 use super::query::string;
 use super::*;
@@ -21,7 +8,6 @@ use std::collections::{BTreeSet, HashSet};
 use std::{future::Future, pin::Pin, sync::Arc};
 
 const MAX_MAILBOXES: usize = 256;
-/// RFC 8620 section 1.2: an Id is 1 to 255 octets of URL-safe base64 letters.
 const MAX_ID: usize = 255;
 const JUNK: &str = "$junk";
 const NOT_JUNK: &str = "$notjunk";
@@ -34,7 +20,6 @@ fn jmap_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
-/// Where an email is: its mailboxes and its two junk keywords.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Where {
     mailboxes: BTreeSet<String>,
@@ -59,8 +44,6 @@ fn mailbox_set(
     Ok(mailboxes)
 }
 
-/// The place's mailboxes and keywords, refused unless exactly what `locate`
-/// produces.
 fn place_where(place: &Value) -> Result<Where, &'static str> {
     let object = place.as_object().ok_or("invalid_params")?;
     if object.len() != 2 {
@@ -88,8 +71,6 @@ fn place_where(place: &Value) -> Result<Where, &'static str> {
     })
 }
 
-/// The exact shape of a JMAP place; unknown keys and out-of-range values are
-/// refused (`invalid_params` or an `undo_*` code), never guessed at.
 pub(crate) fn validate_place(place: &Value) -> Result<(), &'static str> {
     place_where(place).map(|_| ())
 }
@@ -106,7 +87,6 @@ fn place_of(at: &Where) -> Value {
     json!({"mailboxIds":mailbox_map(&at.mailboxes),"keywords":{JUNK:at.junk,NOT_JUNK:at.not_junk}})
 }
 
-/// Where the server says an email is. Keywords are case-insensitive in JMAP.
 fn location(email: &Value) -> Result<Where, &'static str> {
     let mailboxes = mailbox_set(email["mailboxIds"].as_object(), "jmap_invalid_response")?;
     let keywords = match &email["keywords"] {
@@ -126,9 +106,6 @@ fn location(email: &Value) -> Result<Where, &'static str> {
     })
 }
 
-/// Each requested email's place, in request order, from an `Email/get` list.
-/// A row the request did not ask for, or one answered twice, makes the whole
-/// answer untrustworthy.
 fn locations(ids: &[String], rows: &[Value]) -> Vec<Result<Where, &'static str>> {
     let mut found: HashMap<&str, &Value> = HashMap::with_capacity(rows.len());
     for row in rows {
@@ -146,7 +123,6 @@ fn locations(ids: &[String], rows: &[Value]) -> Vec<Result<Where, &'static str>>
         .collect()
 }
 
-/// The update that takes an email from `now` to `wanted`: only what differs.
 fn change(now: &Where, wanted: &Where) -> Map<String, Value> {
     let mut patch = Map::new();
     if now.mailboxes != wanted.mailboxes {
@@ -180,9 +156,6 @@ fn refusal(error: &Value) -> &'static str {
 
 type Settled = Vec<Result<(), &'static str>>;
 
-/// Each id's outcome from one `Email/set` answer. Every id must be answered
-/// exactly once, as in the planned action path; anything else leaves the whole
-/// chunk unknown.
 fn settled(chunk: &[&str], result: &Value) -> Result<Settled, &'static str> {
     let updated = match &result["updated"] {
         Value::Null => None,
@@ -214,15 +187,10 @@ fn settled(chunk: &[&str], result: &Value) -> Result<Settled, &'static str> {
 
 type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T, &'static str>> + Send + 'a>>;
 
-/// The account-bound JMAP calls a place needs; tests answer them in memory.
 trait Remote: Send + Sync {
-    /// `Email/get` rows (`id`, `mailboxIds`, `keywords`) for these ids.
     fn emails<'a>(&'a self, ids: &'a [String]) -> Reply<'a, Vec<Value>>;
-    /// Which of these mailbox ids the server has now.
     fn mailboxes<'a>(&'a self, ids: &'a [String]) -> Reply<'a, HashSet<String>>;
-    /// One `Email/set` update; answers that method's arguments.
     fn update<'a>(&'a self, update: Map<String, Value>) -> Reply<'a, Value>;
-    /// The server's `maxObjectsInSet`.
     fn batch(&self) -> usize;
 }
 
@@ -241,7 +209,6 @@ async fn locate_with(remote: &impl Remote, ids: &[String]) -> Vec<Located> {
         .collect()
 }
 
-/// One email on its way: its index among the items, where it is, where it goes.
 struct Move {
     index: usize,
     now: Where,
@@ -265,8 +232,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
             (Ok(now), Ok(wanted)) => moves.push(Move { index, now, wanted }),
         }
     }
-    // A mailbox the email is in now exists; every other one it goes back to
-    // is asked about before anything moves.
     let named: BTreeSet<&String> = moves
         .iter()
         .flat_map(|entry| entry.wanted.mailboxes.difference(&entry.now.mailboxes))
@@ -323,8 +288,6 @@ async fn place_with(remote: &impl Remote, items: &[PlaceItem]) -> Vec<PlaceOutco
                     }));
                 }
             }
-            // Unknown delivery: stop, and report this chunk and every unsent
-            // one as failed, as the planned action path does.
             Err(code) => {
                 stopped = Some(code);
                 for entry in chunk {
@@ -346,7 +309,6 @@ struct Live<'a> {
 }
 
 impl Live<'_> {
-    /// A refused credential is remembered for the account, as `native` does.
     fn checked<T>(&self, result: Result<T, &'static str>) -> Result<T, &'static str> {
         if matches!(result, Err("jmap_unauthorized")) {
             self.context
@@ -404,8 +366,6 @@ impl Remote for Live<'_> {
                     .await,
             )?;
             let result = argument(&reply, "0", "Email/set")?.clone();
-            // Whatever was written makes the retained rows stale, as after
-            // a planned action.
             if result["updated"]
                 .as_object()
                 .is_some_and(|map| !map.is_empty())
@@ -445,8 +405,6 @@ impl super::Session {
         })
     }
 
-    /// Read-only, live from the server: one entry per id, in order. `ids` are
-    /// unique and already pass `crate::mail::action::validate_message_id`.
     pub(crate) async fn locate(
         &self,
         account: &Account,
@@ -456,9 +414,6 @@ impl super::Session {
         Ok(locate_with(&live, ids).await)
     }
 
-    /// Moves each message to its place: one entry per item, in order. Places
-    /// have passed `validate_place`; a message already there is
-    /// `Placed { new_id: id, moved: false }` with no write.
     pub(crate) async fn place(
         &self,
         account: &Account,
@@ -475,9 +430,6 @@ mod tests {
 
     type Store = HashMap<String, (BTreeSet<String>, BTreeSet<String>)>;
 
-    /// A JMAP account in memory: mailboxes and keywords per email, every
-    /// `Email/set` update recorded. Any patch key other than `mailboxIds` and
-    /// the two junk keywords fails the test.
     struct Fake {
         emails: Mutex<Store>,
         boxes: HashSet<String>,
@@ -889,7 +841,6 @@ mod tests {
                     vec![moved("e1")]
                 );
                 assert_eq!(locate_with(&remote, &ids).await[0], Ok(destination.clone()));
-                // Undo, redo and undo again: each exact.
                 assert_eq!(place_with(&remote, &to(&undo)).await, vec![moved("e1")]);
                 assert_eq!(locate_with(&remote, &ids).await[0], Ok(undo.clone()));
                 assert_eq!(
@@ -902,7 +853,6 @@ mod tests {
         }
         assert_eq!(locate_with(&remote, &ids).await[0], Ok(before));
         assert_eq!(remote.now("e1").1, ["$answered", "$flagged", "$seen"]);
-        // The fake panics on any other key; check every written patch too.
         for update in remote.updates() {
             for patch in update.as_object().unwrap().values() {
                 for key in patch.as_object().unwrap().keys() {
@@ -918,8 +868,6 @@ mod tests {
         }
     }
 
-    /// The live calls against the synthetic JMAP peer: `Email/get`,
-    /// `Mailbox/get` and `Email/set` through the account's session.
     #[tokio::test]
     async fn live_session_locates_and_places_over_the_wire() {
         use std::io::{BufRead, BufReader};
@@ -978,8 +926,6 @@ mod tests {
             id: "jmap:user@example.test".into(),
             provider: crate::mail::Provider::Jmap,
         };
-        // The peer keeps e1 in the Inbox (read), e2 in Sent (flagged), e3 in
-        // the Trash.
         assert_eq!(
             session
                 .locate(&account, &["e1".into(), "e2".into(), "e3".into()])

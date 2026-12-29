@@ -1,8 +1,5 @@
 import QtQuick
 
-// A row's hover, as far as the row may draw it: hovered, and the keyboard has
-// not taken the highlight since the pointer last moved (HoverGate). Without a
-// gate it is a plain HoverHandler.
 HoverHandler {
   id: handler
 

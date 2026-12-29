@@ -354,8 +354,6 @@ Column {
         textFormat: Text.PlainText
       }
       Repeater {
-        // The theme's slots, then the calendar's own colour when its provider
-        // sent one.
         model: calendarRow.source.providerColor
           ? calendarPalette.slots.concat(["calendar"]) : calendarPalette.slots
         Button {

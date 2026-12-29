@@ -362,9 +362,6 @@ impl crate::mail::action::ActionLookup for AccountActionLookup<'_> {
     }
 }
 
-/// Undo history: each provider's own `locate` and `place`. IMAP and Microsoft
-/// 365 run detached like their actions, so a caller that gives up cannot leave
-/// a half-made move behind.
 struct ProviderPlaces<'a> {
     session: &'a Session,
 }

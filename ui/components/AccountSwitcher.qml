@@ -46,7 +46,6 @@ Item {
   // content moves under a still pointer, and a hover that moved this would drag
   // the cursor back to whatever the pointer happened to rest on.
   property int cursorIndex: 0
-  // Moving the cursor from the keyboard puts out the mouse's hover.
   readonly property HoverGate hoverGate: HoverGate {}
 
   // Whether the mailbox on screen is the merge of all of them, drawn the way

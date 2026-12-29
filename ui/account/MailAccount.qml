@@ -1926,9 +1926,6 @@ Item {
         else if (targets.length > 1) root.api.batchModify(targets, change.add, change.remove, done)
         else root.api.modifyMessage(targets[0], change.add, change.remove, done)
       }
-      // Where each message was, asked of the server before it moves, so the
-      // move can be taken back. A mailbox that cannot say still acts; it only
-      // leaves nothing to undo.
       var located = null
       function recordedDispatch() {
         if (allRead || !UndoHistory.recordsMove(action) || !root.platform
@@ -1946,9 +1943,6 @@ Item {
     return true
   }
 
-  // A move that landed, handed to the window's undo history: the messages
-  // located before it, less the rows that failed. `failed` holds rows, and a
-  // row stands for every member of its conversation.
   function recordMove(action, located, failed, targetsOf) {
     if (!platform || typeof platform.recordMove !== "function") return
     var failedTargets = []

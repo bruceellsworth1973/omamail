@@ -380,7 +380,6 @@ assert.strictEqual(namedMicrosoft.sources[0].name, "Work appointments",
 }
 
 {
-  // Discovery keeps the provider's colour; the choice to use it is the user's.
   const found = sources.applyDiscovery(sources.emptyList(), {
     provider: "google", accountId: "me@example.org",
     calendars: [

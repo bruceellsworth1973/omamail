@@ -22,7 +22,6 @@ assert.strictEqual(palette.normalizeKey("blue"), "blue")
 assert.strictEqual(palette.normalizeKey("unknown"), "")
 assert.ok(palette.keys().indexOf(palette.defaultKey("work-team")) >= 0)
 
-// A calendar's own colour: chosen per calendar, never picked by default.
 assert.strictEqual(palette.normalizeKey("calendar"), "calendar")
 assert.ok(palette.keys().indexOf("calendar") < 0, "the provider colour is not a theme slot")
 assert.strictEqual(palette.normalizeHex("#9FE1E7"), "#9fe1e7")

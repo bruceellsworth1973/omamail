@@ -2,11 +2,6 @@ import QtQuick 2.15
 import QtTest 1.3
 import "../../components" as Omamail
 
-// The keyboard's highlight wins over the mouse's. Moving the selection from the
-// keyboard puts out the hover the pointer left behind, and it stays out until
-// the pointer really moves — including when the list scrolls a different row
-// under a pointer that has not moved, which Qt reports as a fresh hover
-// (tst_hover_under_scroll).
 Item {
   id: host
   width: 200; height: 100
