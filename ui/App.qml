@@ -561,16 +561,6 @@ Item {
     pushEntry("reader", { id: cursorId })
   }
 
-  // One member of the conversation the reader is inside, opened in the same
-  // reader. `openMessage` and nothing else: the header paints from the member's
-  // summary at once, the body from the cache or the network, and the navigation
-  // stack replaces a reader entry with a reader entry, so Back still lands on
-  // the list from any member.
-  //
-  // The one thing that does not happen is the cursor moving. `cursorId` is
-  // where the keyboard stands in the *list*, and a member is not a row — the
-  // list is one row per conversation — so leaving the cursor on a message the
-  // list has never drawn would send the next `j` back to the top of it.
   function openMember(id) {
     var member = String(id || "")
     if (!service || member === "") return
@@ -896,15 +886,6 @@ Item {
     if (cursorId === "") return false
     var acted = cursorId
     var row = service.messages[Model.indexById(service.messages, acted)]
-    // "Was open" is the conversation's: with the rail up the reader can be
-    // showing a member of the acted row rather than the row itself, and
-    // archiving from a member has to open the next row or go back rather than
-    // leave a message that has just moved on screen.
-    //
-    // And a preview is not open at all. It satisfies "is this the selected
-    // one" without having been opened, which made `e` on a previewed row call
-    // `openMessage` on the *next* one — an archive that reads a message, which
-    // is the fault this feature exists to avoid.
     var wasOpen = currentView === "reader" && !service.selectionIsPreview
       && (service.selectedId === acted || Model.rowHoldsMember(row, service.selectedId))
     // Worked out before the action, while the row still has neighbours.
@@ -934,12 +915,6 @@ Item {
     return true
   }
 
-  // Acting on one member from its stop on the rail: the one message and not
-  // the conversation, whichever member it is. If it was the message on screen
-  // and the action takes it out of this view, the reader moves to the
-  // neighbouring stop — the newer one above, else the older below — rather
-  // than sitting on a message that has just left; a conversation with no other
-  // stop goes back to the list, as the list's own delete does.
   function actOnMember(action, id) {
     var member = String(id || "")
     if (!service || member === "") return false
@@ -1013,14 +988,6 @@ Item {
     if (id === "nextMember") return stepMember(1)
     if (id === "previousMember") return stepMember(-1)
     if (id === "archive" || id === "trash") return actOnCursor(list.keyActions[id])
-    // Through the same guard actOnCursor applies rather than around it:
-    // starring with nothing selected used to call through with an empty id.
-    //
-    // In the reader the star is the open message's own. Every reader action
-    // resolves through the selected id and every list action through the
-    // cursor, and this is the key where the difference shows: the cursor stays
-    // on the row while `n` and `p` walk the rail, so `s` would otherwise star
-    // the representative rather than the message on screen.
     if (id === "star") {
       if (selectionActive)
         return actOnChecked(Model.starActionFor(Model.summariesById(service.messages, checkedIds)))
@@ -1443,18 +1410,6 @@ Item {
         onActivated: root.goBack()
       }
 
-      // Where the window is, and the only thing that says what a key means.
-      // A page is a form before it is anything else, a draft beats reading, a
-      // query being typed beats the list underneath it.
-      // Holding Ctrl names every row on the rail, so the digits are read rather
-      // than remembered. A `Keys` handler, which bindings may not use — but a
-      // modifier on its own cannot be a `Shortcut`, so there is no binding to
-      // route and nothing for `KeyRouter` to own. It accepts nothing: whatever
-      // follows Ctrl still goes exactly where it went before.
-      //
-      // `activeFocus` is what clears it. Ctrl+Tab can leave the window with Ctrl
-      // down and the release can land somewhere else, so waiting for a release
-      // that is never coming would paint the numbers on permanently.
       property bool ctrlDown: false
       readonly property bool ctrlHeld: ctrlDown && activeFocus
         && (keyContext === "list" || keyContext === "reader")
@@ -2049,14 +2004,6 @@ Item {
           }
           onActionRequested: function(action) {
             if (!root.service || root.service.selectedId === "") return
-            // The toolbar acts on the message it is under, which is normally
-            // the row the cursor is on — but with the rail up the reader can be
-            // showing a *member*, and the list has no row for one. Moving the
-            // cursor onto it would leave `j` unable to find where it stands, so
-            // the cursor is only followed to a message the list actually drew;
-            // from a member the action lands on the row the conversation was
-            // opened from, which is where the reader came from. Which members
-            // an action reaches from there is "Actions on a conversation row".
             var outside = root.checkedIds.indexOf(root.service.selectedId) < 0
             // A star stays on the open member unless it belongs to the visible
             // selection. It never moves the list's independent cursor.
@@ -2177,13 +2124,6 @@ Item {
           }
         }
 
-        // The one Back for every page the window goes into — settings, the
-        // chooser, a form. Always at the same height, and always on the left
-        // edge of the page's own block — the rail's edge on Settings, the
-        // form's on the rest — so it belongs to the page rather than to the
-        // window's corner, and going a level deeper never moves it up or
-        // down. A page that is the root (first run's chooser) has nothing
-        // behind it and shows none.
         BackBar {
           id: pageBack
           objectName: "page-back"
@@ -2489,13 +2429,6 @@ Item {
           anchors.leftMargin: railToggle.visible
             ? Style.space(9) - (railToggle.size - railToggle.iconSize) / 2
             : Style.space(14)
-          // The address runs to the end of the line and the hints take what it
-          // leaves. Stopping at the hints instead asked a question with no
-          // answer: the slot wanted to know how much the hints had left over
-          // while the hints wanted to know whether the address had left them
-          // room. A notice is the one thing that does push the address over,
-          // because a notice is what the window most needs to say and it says
-          // it only while there is something wrong.
           anchors.right: statusBar.hasNotice ? notice.left : parent.right
           anchors.rightMargin: Style.space(12)
           anchors.verticalCenter: parent.verticalCenter
@@ -2505,14 +2438,6 @@ Item {
             id: accountControl
             objectName: "status-account-button"
             property bool selected: accountSwitcher.opened
-            // One inset, counted twice, rather than asked for again as its own
-            // double. `Style.space` rounds, and a theme whose spacing follows
-            // the font does not round the two the same way: at `base-size 14`
-            // the scale is 7/6, which makes `space(4)` 5 a side while
-            // `space(8)` is 9 — a box a pixel narrower than the text it holds.
-            // The text was then elided at every window width, which is what put
-            // "just n..." on the line and why it looked like a fixed width: the
-            // cut had nothing to do with how much room there was.
             readonly property real inset: Style.space(4)
             width: Math.min(parent.width, accountText.implicitWidth + inset * 2)
             height: parent.height

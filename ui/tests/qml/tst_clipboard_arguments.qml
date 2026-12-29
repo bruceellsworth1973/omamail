@@ -28,6 +28,17 @@ Item {
       verify(!service.copyText("--clear\0text"))
       compare(Quickshell.detachedCommands, [])
     }
+    function test_native_clipboard_receives_an_image_file() {
+      var service = createTemporaryObject(factory, parent)
+      verify(service)
+      var copied = []
+      var answers = []
+      service.platform = {setClipboardImage: function(path) { copied.push(path); return path !== "/broken.png" }}
+      service.copyImageFile("image/png", "/pictures/one.png", function(answer) { answers.push(answer.ok) })
+      service.copyImageFile("image/png", "/broken.png", function(answer) { answers.push(answer.ok) })
+      compare(copied, ["/pictures/one.png", "/broken.png"])
+      compare(answers, [true, false])
+    }
     function test_native_clipboard_receives_text_without_process_arguments() {
       var service = createTemporaryObject(factory, parent)
       verify(service)

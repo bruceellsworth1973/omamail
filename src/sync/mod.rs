@@ -181,8 +181,10 @@ async fn gmail_sentinel(
 fn provider_push(gmail: Arc<crate::providers::gmail::Session>) -> Push {
     Arc::new(move |account: String, trigger: Arc<Notify>| {
         if account.starts_with("imap:") || account.starts_with("outlook:") {
-            return Some(Box::pin(crate::providers::imap::idle::watch(account, trigger))
-                as BoxFuture<'static, ()>);
+            return Some(
+                Box::pin(crate::providers::imap::idle::watch(account, trigger))
+                    as BoxFuture<'static, ()>,
+            );
         }
         if ["jmap:", "m365:", "hey:"]
             .iter()

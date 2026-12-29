@@ -230,6 +230,29 @@ else
   ok "forget removes a file it wrote"
 fi
 
+mkdir -p "$work/copybin"
+cat > "$work/copybin/wl-copy" <<EOF
+#!/bin/sh
+printf '%s\\n' "\$*" > "$work/copied.args"
+cat > "$work/copied.bytes"
+EOF
+chmod 755 "$work/copybin/wl-copy"
+printf 'picture bytes\n' > "$work/picture.png"
+answer=$(PATH="$work/copybin:$PATH" sh "$script" copy image/png "$work/picture.png")
+check "copy reports success" "$answer" '{"ok":true}'
+check "copy names the image type" "$(cat "$work/copied.args")" "--type image/png"
+check "copy hands over the file's bytes" "$(cat "$work/copied.bytes")" "picture bytes"
+rm "$work/copied.args"
+answer=$(PATH="$work/copybin:$PATH" sh "$script" copy text/html "$work/picture.png")
+check "copy refuses what is not an image" "$(json_field error "$answer")" "That is not an image"
+answer=$(PATH="$work/copybin:$PATH" sh "$script" copy image/png "$work/absent.png")
+contains "copy names a file it cannot read" "$answer" "$work/absent.png"
+if [ -e "$work/copied.args" ]; then
+  bad "a refused copy never reaches the clipboard"
+else
+  ok "a refused copy never reaches the clipboard"
+fi
+
 if [ "$failures" -ne 0 ]; then
   printf 'test_attachment.sh: %s failed\n' "$failures" >&2
   exit 1

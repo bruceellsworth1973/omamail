@@ -288,8 +288,8 @@ pub async fn image(url: &str) -> Result<String, &'static str> {
         let original = response.body.clone();
         store_shown(&image_data(response)?, &original)
     })
-        .await
-        .map_err(|_| "worker_failed")?
+    .await
+    .map_err(|_| "worker_failed")?
 }
 
 #[cfg(test)]

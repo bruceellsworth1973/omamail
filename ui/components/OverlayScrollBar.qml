@@ -101,6 +101,7 @@ T.ScrollBar {
       return (bar.sideways ? mouse.x : mouse.y) / Math.max(1, bar.track)
     }
 
+    z: 1
     enabled: bar.awake
     preventStealing: true
     cursorShape: Qt.ArrowCursor

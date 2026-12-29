@@ -1,10 +1,15 @@
 #include "application_host.h"
 #include "file_store.h"
 
+#include <QClipboard>
+#include <QColor>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QImage>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -31,6 +36,7 @@ private slots:
     void watchReportsDirectoryMutation();
     void watchSettlesAfterDirectoryMutation();
     void environmentUsesFixedAllowlist();
+    void clipboardHoldsTheImageOfAFile();
     void applicationPathsMatchBackendRoots();
     void applicationPathsRejectTraversalAndRemoteUrls();
 };
@@ -177,6 +183,25 @@ void SettingsTest::environmentUsesFixedAllowlist()
     ApplicationHost host;
     QCOMPARE(host.environment(QStringLiteral("OMAMAIL_BIN")), QStringLiteral("/synthetic/backend"));
     QCOMPARE(host.environment(QStringLiteral("OMAMAIL_TEST_SECRET")), QString());
+}
+
+void SettingsTest::clipboardHoldsTheImageOfAFile()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QImage picture(3, 2, QImage::Format_RGB32);
+    picture.fill(QColor(QStringLiteral("#336699")));
+    const QString path = directory.filePath(QStringLiteral("picture.png"));
+    QVERIFY(picture.save(path));
+    ApplicationHost host;
+    QVERIFY(host.setClipboardImage(path));
+    const QImage held = QGuiApplication::clipboard()->image();
+    QCOMPARE(held.size(), QSize(3, 2));
+    QCOMPARE(held.pixelColor(1, 1), QColor(QStringLiteral("#336699")));
+    const QString absent = directory.filePath(QStringLiteral("absent.png"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("image copy: .*absent.png")));
+    QVERIFY(!host.setClipboardImage(absent));
+    QCOMPARE(QGuiApplication::clipboard()->image().size(), QSize(3, 2));
 }
 
 void SettingsTest::applicationPathsMatchBackendRoots()

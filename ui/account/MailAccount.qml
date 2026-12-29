@@ -19,16 +19,6 @@ import "../providers/ImapProtocol.js" as Imap
 import "../providers/OAuth.js" as OAuth
 import "../backend/Plain.js" as Plain
 
-// One mailbox: its sign-in, its cache, its messages. Service.qml owns a set of
-// these and puts whichever is on screen in front of the views.
-//
-// Three rhythms drive the state:
-//   - an unread poll that runs for every account, open window or not, because a
-//     bar badge that only speaks for the mailbox you are looking at is worse
-//     than no badge
-//   - a list refresh for the account on screen, or right after an action
-//   - nothing at all for the rest: a message list nobody can see is wasted
-//     quota, and the cache means switching to it still paints instantly
 Item {
   id: root
 
@@ -109,14 +99,6 @@ Item {
   readonly property var api: apiLoader.item
   readonly property alias cache: cacheStore
 
-  // What *this account* takes back from what its provider declares, and the
-  // rail rows it has no mailbox for: two servers of one kind can differ, so the
-  // provider list is a ceiling the client withdraws from. A client exposing
-  // neither (Gmail, HEY, IMAP) leaves every answer at the ceiling.
-  //
-  // Both are null between clients and until the mailboxes are read, so the
-  // ceiling is the default: a press against a mailbox since gone lands on the
-  // client's own refusal at request time.
   readonly property var capabilityRefusals: api ? api.refusals : null
   readonly property var absentMailboxes: api ? api.absentMailboxes : null
 
@@ -291,23 +273,8 @@ Item {
 
   // ------------------------------------------------------- the conversation
 
-  // The conversation the reader is inside, as a `thread` block, or null.
-  //
-  // Held rather than read off `selectedMessage` on every frame, because a
-  // member opened on its own carries no block at all: a detail read is one
-  // message and says nothing about the thread it belongs to. Walking the rail
-  // would empty it otherwise, one stop at a time. `Conversation.threadAfterSelect`
-  // is the whole rule — a member of the held conversation keeps it, anything
-  // else replaces it with its own.
   property var selectedThread: null
 
-  // Every member of a conversation whose summary is known, by message id.
-  //
-  // Seeded on select from the rows the list already drew and filled from the
-  // server for the members it did not — a sent reply, a message a filter moved
-  // to a user folder — through the client's `getSummaries`. Kept across selects
-  // inside one conversation, so walking the rail re-reads nothing and a member
-  // opened once is a settled stop the next time its conversation is opened.
   property var memberSummaries: ({})
   property var memberHandle: null
 
@@ -352,20 +319,6 @@ Item {
     syncFingerprint = ""
   }
 
-  // Which of this account's own addresses this message arrived at.
-  //
-  // A mailbox with aliases is invited as one of them, and the invitation's
-  // ATTENDEE line names that one — so looking for the answer under the primary
-  // address finds nothing, and sending one from it would be answering for
-  // somebody the organiser never invited. An unsubscribe wants the same
-  // address for the same reason: a list that only ever knew the alias has no
-  // reason to honour a request from an address it has never seen.
-  //
-  // `Api.preferredSendAs` is called rather than the `preferredSendAs` method
-  // beside it so that `availableSendAsAliases` is read inside this binding,
-  // where the dependency is unmistakable. It falls back to the default address
-  // when the message names none of them, which is the right answer for an
-  // invitation that was forwarded by hand.
   readonly property var receivedAsAlias: {
     if (!selectedMessage) return null
     var addressed = (selectedMessage.to || []).concat(selectedMessage.cc || [])
@@ -391,14 +344,6 @@ Item {
   readonly property string unsubscribeDetail: unsubscribeDone !== "" ? unsubscribeDone
     : Unsub.explanation(selectedUnsubscribe, canSend)
   property bool detailLoading: false
-  // Whether the reader has something to show yet, which is a different question
-  // from whether a request is still in the air. A body already on disk answers
-  // the first the moment it is read; the second stays true until the live read
-  // lands, and the status bar is right to keep saying so.
-  //
-  // They were one property, and a message HEY serves no body for — its own
-  // sign-up mail — showed the loading state for the whole round trip on every
-  // open, because nothing ever arrived to make it stop looking empty.
   property bool detailPainted: false
   // Set once Gmail's own copy has landed, so a slower cache read knows not to
   // paint over it.
@@ -488,13 +433,6 @@ Item {
       signedIn: auth.loggedIn
     })
   }
-  // `ready` gates every function that fetches, so requiring the client here is
-  // what spares each of them a null check of its own. It is not redundant with
-  // the sign-in state: the two loaders build in sequence, so there is a frame
-  // where the account is signed in and has nothing to fetch with.
-  // Authentication can finish before the private runtime is installed or its
-  // handshake lands. Waiting here makes that later transition run the same
-  // metadata and active-list initialization as a restored sign-in.
   readonly property bool ready: setupState === "ready" && !!api
     && (!backend || !backend.executable || backend.ready === true)
   readonly property bool nativePolling: Provider.nativeSync(providerId) && !!backend
@@ -641,20 +579,6 @@ Item {
         }, root.countHandle)
       }
 
-      // A mailbox that gains unread mail earns a look, whether or not it is the
-      // one on screen. The badge and the notification are both raised from a
-      // list load, and only the active account ever performed one — so mail
-      // arriving in any other mailbox went unannounced entirely, and mail
-      // arriving in this one while the window was shut relied on comparing the
-      // total against a single page rather than on the count actually moving.
-      //
-      // The first read of a session has no previous count to compare against,
-      // but the cache does know which messages were already on screen — so it
-      // loads once and lets the arrival check decide. Treating that first read
-      // as nothing but a baseline made every shell restart a blind spot: mail
-      // that landed while the shell was down would sit inside the new baseline
-      // and never be announced at all. An account with no cache still says
-      // nothing, because there is nothing to compare against.
       var first = !root.countPrimed
       root.countPrimed = true
       if ((first || page.estimate > before) && !root.listLoading)
@@ -2034,14 +1958,6 @@ Item {
     if (items.length > 0) platform.recordMove({accountId: accountId, label: actionLabel(action), items: items})
   }
 
-  // What is on screen, written back to the query cache.
-  //
-  // An action changes `messages` and used to change nothing else, so the copy
-  // on disk still said what the mailbox looked like before it. Anything that
-  // paints from that copy — the next `loadMessages`, a mailbox switched away
-  // from and back, the window reopened — put the old state back on screen: a
-  // message read a moment ago, bold again. The live load corrects it a moment
-  // later, which is what made it look intermittent rather than broken.
   function rememberList() {
     if (!listLoaded || !cacheStore.loaded) return
     cacheStore.putQuery(cacheKey, ({
@@ -2334,15 +2250,6 @@ Item {
     savingAttachmentIds = next
   }
 
-  // One entry point for every kind of outgoing message. Reply, reply-all and
-  // forward differ only in what the compose window puts in the fields, which
-  // is where that decision belongs.
-  // Every way out of here that is not a delivery emits `replyFailed`, because
-  // by this point `deliverPending` has dropped the queued payload and the
-  // composer is parked: the message exists only in the draft the panel is
-  // holding, and a return that says nothing throws it away. The mailbox can
-  // stop being ready during the undo window — a reload, a sign-out — so the
-  // guards are reachable and not only the transport's own error.
   function reportSendFailure(error, sendId) {
     fail(error)
     draftList.reload()
@@ -2825,17 +2732,6 @@ Item {
     else refresh()
   }
 
-  // The address is only known after the first profile read, and it is what the
-  // cache file and the keyring entry are named after — so the id is filled in
-  // here rather than waiting for the account list to be rewritten with it.
-  //
-  // **Named the way the list names it**, through the one function that decides.
-  // An id is the bare address only for the default provider; every other one
-  // carries its provider in front. Assigning the address alone is an assignment
-  // rather than a binding, so it also *replaced* the id the list had given —
-  // and `Service.findAccount` compares the two. A HEY mailbox therefore called
-  // itself `you@hey.com` while the list called it `hey:you@hey.com`, nothing
-  // matched, and switching to it silently fell back to the first mailbox.
   onAccountEmailChanged: {
     if (accountEmail !== "" && accountId === "")
       accountId = Accounts.accountId(accountEmail, providerId)
@@ -2843,13 +2739,6 @@ Item {
 
   signal accountIdentified(string email)
 
-  // The server settings a sign-in learned, for the account list to write onto
-  // this account's entry. The same shape as `accountIdentified`: a fact the
-  // sign-in found out that belongs on the entry, which only the list owns.
-  // This object is built *from* the entry — its `jmapSettings` come down from
-  // it — so writing here would be writing to a copy that the next read of the
-  // file replaces, and a mailbox that had signed in perfectly well would open
-  // on its setup page again after every restart.
   signal serverSettingsLearned(var jmap)
 
   // Which pair of objects this account actually runs on. Both loaders build the
