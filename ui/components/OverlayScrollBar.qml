@@ -88,6 +88,10 @@ T.ScrollBar {
     readonly property bool dark: Commons.Color.background.hslLightness < 0.5
     readonly property color ink: lane.dark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0, 0, 0, 1)
     readonly property real widened: (lane.across - lane.narrowAcross) / (lane.wideAcross - lane.narrowAcross)
+    function solid(strength) {
+      return Qt.tint(Qt.alpha(Commons.Color.background, 1), Qt.alpha(lane.ink, strength))
+    }
+
     property real across: bar.wide ? lane.wideAcross : lane.narrowAcross
     property bool dragging: false
     property real pressedAt: 0
@@ -134,7 +138,7 @@ T.ScrollBar {
       width: bar.sideways ? bar.track : lane.across
       height: bar.sideways ? lane.across : bar.track
       radius: lane.across / 2
-      color: Qt.alpha(lane.ink, 0.10 * lane.widened)
+      color: Qt.alpha(lane.solid(0.10), lane.widened)
     }
 
     Rectangle {
@@ -144,7 +148,7 @@ T.ScrollBar {
       width: bar.sideways ? bar.thumbSize * bar.track : lane.across
       height: bar.sideways ? lane.across : bar.thumbSize * bar.track
       radius: lane.across / 2
-      color: Qt.alpha(lane.ink, 0.45 + 0.15 * lane.widened + (lane.dark ? 0.10 : 0))
+      color: lane.solid(0.45 + 0.15 * lane.widened + (lane.dark ? 0.10 : 0))
     }
   }
 }
