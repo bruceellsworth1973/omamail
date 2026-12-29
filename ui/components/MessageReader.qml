@@ -657,7 +657,7 @@ Item {
     anchors.right: rail.visible ? rail.left : parent.right
     anchors.bottom: footerBackdrop.visible ? footerBackdrop.top : parent.bottom
     contentWidth: width
-    contentHeight: bodyText.y + bodyText.implicitHeight + Style.space(28)
+    contentHeight: bodyPage.textTop + bodyText.implicitHeight + Style.space(28)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     visible: !!root.summary
@@ -717,107 +717,111 @@ Item {
     }
 
     Rectangle {
-      x: Math.max(root.canvasLeadingGutter, bodyText.x - root.canvasPadding)
-      y: bodyText.y - root.canvasPadding
-      width: Math.min(bodyFlick.width - root.canvasGutter,
-        bodyText.x + bodyText.width + root.canvasPadding) - x
-      height: bodyText.height + 2 * root.canvasPadding
-      radius: Style.space(6)
-      color: root.canvasColor
-      visible: bodyText.visible
-    }
-
-    TextEdit {
-      id: bodyText
-      x: root.bodyInset + root.bodyOffset
-      y: suggestionCard.visible
+      id: bodyPage
+      objectName: "message-page"
+      readonly property real textLeft: root.bodyInset + root.bodyOffset
+      readonly property real textTop: suggestionCard.visible
         ? suggestionCard.y + suggestionCard.height + Style.space(14)
         : (inviteCard.visible
           ? inviteCard.y + inviteCard.height + Style.space(14)
           : Style.space(24))
-      width: root.preferredBodyWidth
-      readOnly: true
-      selectByMouse: true
-      wrapMode: TextEdit.Wrap
-      // Rich text for all three, because all three are documents by the time
-      // they get here.
-      textFormat: TextEdit.RichText
-      // Three documents, one parse. The reading one was rebuilt out of what the
-      // message says and carries no sender markup at all; the formatted one is
-      // the sender's own, sanitised; the plain one is built here from escaped
-      // text, line breaks and marker links and nothing else, so it stays cheap
-      // to lay out even for the messages whose own markup was too heavy to draw
-      // in the first place.
-      text: root.shownMode === "reader"
-        ? Html.readerDocumentFor(root.readerDocument, ({
-            foreground: root.canvasTextColor,
-            background: root.canvasColor,
-            link: root.canvasLinkColor,
-            quote: root.canvasQuoteColor,
-            fontSize: root.bodyFontSize,
-            maxImageWidth: root.imageWidth,
-            direction: root.bodyDirection
-          }))
-        : (root.shownMode === "original"
-          ? Html.documentFor(root.bodyDocument, ({
+      x: Math.max(root.canvasLeadingGutter, textLeft - root.canvasPadding)
+      y: textTop - root.canvasPadding
+      width: Math.min(bodyFlick.width - root.canvasGutter,
+        textLeft + root.preferredBodyWidth + root.canvasPadding) - x
+      height: bodyText.height + 2 * root.canvasPadding
+      radius: Style.space(6)
+      color: root.canvasColor
+      clip: true
+
+      TextEdit {
+        id: bodyText
+        x: bodyPage.textLeft - bodyPage.x
+        y: root.canvasPadding
+        width: root.preferredBodyWidth
+        readOnly: true
+        selectByMouse: true
+        wrapMode: TextEdit.Wrap
+        // Rich text for all three, because all three are documents by the time
+        // they get here.
+        textFormat: TextEdit.RichText
+        // Three documents, one parse. The reading one was rebuilt out of what the
+        // message says and carries no sender markup at all; the formatted one is
+        // the sender's own, sanitised; the plain one is built here from escaped
+        // text, line breaks and marker links and nothing else, so it stays cheap
+        // to lay out even for the messages whose own markup was too heavy to draw
+        // in the first place.
+        text: root.shownMode === "reader"
+          ? Html.readerDocumentFor(root.readerDocument, ({
               foreground: root.canvasTextColor,
               background: root.canvasColor,
               link: root.canvasLinkColor,
               quote: root.canvasQuoteColor,
-              padding: 0,
+              fontSize: root.bodyFontSize,
               maxImageWidth: root.imageWidth,
-              compact: root.narrowBody,
               direction: root.bodyDirection
             }))
-          : Html.plainTextDocument(root.service ? root.service.selectedBody.text : "",
-              ({
+          : (root.shownMode === "original"
+            ? Html.documentFor(root.bodyDocument, ({
                 foreground: root.canvasTextColor,
                 background: root.canvasColor,
                 link: root.canvasLinkColor,
+                quote: root.canvasQuoteColor,
+                padding: 0,
+                maxImageWidth: root.imageWidth,
+                compact: root.narrowBody,
                 direction: root.bodyDirection
-              }), root.bodySource === "html"))
-      color: root.canvasTextColor
-      selectionColor: Style.selectionFillFor(root.canvasTextColor, root.canvasLinkColor)
-      selectedTextColor: root.canvasTextColor
-      font.family: root.canvasFontFamily
-      // Body text, where the chrome around it is bodySmall: this is the one
-      // long-form thing in the window and the only one that is read rather than
-      // scanned. At bodySmall it was 11px against the 9pt — twelve — of the
-      // terminal beside it, so the message was the smallest text on a screen
-      // whose owner had already said what size they read at.
-      font.pixelSize: root.bodyFontSize
-      onLinkActivated: function(link) {
-        var image = Html.imageLinkIndex(link)
-        if (image > 0) {
-          var sources = root.imageSources
-          // The marker names the sender's src. Qt must not fetch that URL
-          // itself: the account prepares raster bytes, or the popover refuses.
-          if (image <= sources.length) root.openImageMarker(sources[image - 1])
-          return
-        }
-        root.openLink(link)
-      }
-
-      // Only the right button, so selecting text still works: the left one
-      // passes through to the TextEdit. The hover half turns the I-beam into
-      // a hand while a link is under the pointer; the press half opens the
-      // text menu, naming the link the click landed on if there is one.
-      MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.RightButton
-        cursorShape: bodyText.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.IBeamCursor
-        onPressed: function(mouse) {
-          var scene = bodyText.mapToGlobal(mouse.x, mouse.y)
-          textMenu.openAt(bodyText, scene.x, scene.y, bodyText.linkAt(mouse.x, mouse.y),
-            root.imageAt(mouse.x, mouse.y))
-        }
-        onWheel: function(wheel) {
-          if (!(wheel.modifiers & Qt.ControlModifier)) {
-            wheel.accepted = false
+              }))
+            : Html.plainTextDocument(root.service ? root.service.selectedBody.text : "",
+                ({
+                  foreground: root.canvasTextColor,
+                  background: root.canvasColor,
+                  link: root.canvasLinkColor,
+                  direction: root.bodyDirection
+                }), root.bodySource === "html"))
+        color: root.canvasTextColor
+        selectionColor: Style.selectionFillFor(root.canvasTextColor, root.canvasLinkColor)
+        selectedTextColor: root.canvasTextColor
+        font.family: root.canvasFontFamily
+        // Body text, where the chrome around it is bodySmall: this is the one
+        // long-form thing in the window and the only one that is read rather than
+        // scanned. At bodySmall it was 11px against the 9pt — twelve — of the
+        // terminal beside it, so the message was the smallest text on a screen
+        // whose owner had already said what size they read at.
+        font.pixelSize: root.bodyFontSize
+        onLinkActivated: function(link) {
+          var image = Html.imageLinkIndex(link)
+          if (image > 0) {
+            var sources = root.imageSources
+            // The marker names the sender's src. Qt must not fetch that URL
+            // itself: the account prepares raster bytes, or the popover refuses.
+            if (image <= sources.length) root.openImageMarker(sources[image - 1])
             return
           }
-          root.zoomRequested(wheel.angleDelta.y > 0 ? 0.1 : -0.1)
-          wheel.accepted = true
+          root.openLink(link)
+        }
+
+        // Only the right button, so selecting text still works: the left one
+        // passes through to the TextEdit. The hover half turns the I-beam into
+        // a hand while a link is under the pointer; the press half opens the
+        // text menu, naming the link the click landed on if there is one.
+        MouseArea {
+          anchors.fill: parent
+          acceptedButtons: Qt.RightButton
+          cursorShape: bodyText.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.IBeamCursor
+          onPressed: function(mouse) {
+            var scene = bodyText.mapToGlobal(mouse.x, mouse.y)
+            textMenu.openAt(bodyText, scene.x, scene.y, bodyText.linkAt(mouse.x, mouse.y),
+              root.imageAt(mouse.x, mouse.y))
+          }
+          onWheel: function(wheel) {
+            if (!(wheel.modifiers & Qt.ControlModifier)) {
+              wheel.accepted = false
+              return
+            }
+            root.zoomRequested(wheel.angleDelta.y > 0 ? 0.1 : -0.1)
+            wheel.accepted = true
+          }
         }
       }
     }

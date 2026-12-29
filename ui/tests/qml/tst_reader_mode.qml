@@ -150,7 +150,7 @@ Item {
     }
 
     function test_the_body_is_separated_from_the_header() {
-      verify(body().y >= 20,
+      verify(body().parent.y + body().y >= 20,
         "mail content has its own section gap below the sender metadata")
     }
 
@@ -199,7 +199,7 @@ Item {
       reader.width = 420
       compare(reader.bodyOffset, 0, "there is nothing spare to centre in")
       compare(body().width, reader.bodyWidth)
-      verify(body().x + body().width <= reader.width, "and nothing runs off the panel")
+      verify(body().parent.x + body().x + body().width <= reader.width, "and nothing runs off the panel")
       reader.width = 900
       verify(reader.bodyOffset > 0, "and the column comes back when there is room again")
     }
