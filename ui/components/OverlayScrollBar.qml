@@ -17,7 +17,8 @@ T.ScrollBar {
   readonly property real thumbAt: bar.spread > 1e-6 ? bar.position * bar.travel / bar.spread : 0
   readonly property bool overflowing: bar.size < 1
   readonly property bool wide: bar.overflowing && (lane.dragging || zoneHeld)
-  readonly property bool awake: bar.overflowing && (lane.dragging || panel.hovered || scrolling)
+  readonly property bool pointed: panel.hovered || zone.hovered
+  readonly property bool awake: bar.overflowing && (lane.dragging || pointed || scrolling)
   property bool scrolling: false
   property bool zoneHeld: false
 
@@ -31,7 +32,7 @@ T.ScrollBar {
   }
 
   function settle() {
-    if (panel.hovered || lane.dragging) return
+    if (bar.pointed || lane.dragging) return
     bar.scrolling = false
     bar.zoneHeld = false
     narrowing.stop()
@@ -44,19 +45,16 @@ T.ScrollBar {
   padding: 0
   visible: bar.overflowing
   opacity: 0
+  onPointedChanged: bar.settle()
   onPositionChanged: bar.stir()
   onActiveChanged: if (bar.active) bar.stir()
 
   Timer { id: rest; interval: 1000; onTriggered: bar.scrolling = false }
   Timer { id: narrowing; interval: 1000; onTriggered: bar.zoneHeld = false }
 
-  Item {
+  HoverHandler {
+    id: panel
     parent: bar.parent
-    anchors.fill: parent
-    HoverHandler {
-      id: panel
-      onHoveredChanged: bar.settle()
-    }
   }
 
   HoverHandler {
@@ -84,8 +82,8 @@ T.ScrollBar {
   background: MouseArea {
     id: lane
 
-    readonly property real narrowAcross: Style.space(3)
-    readonly property real wideAcross: Style.space(9)
+    readonly property real narrowAcross: Style.space(4)
+    readonly property real wideAcross: 2 * lane.narrowAcross
     readonly property real farSide: Style.space(2)
     readonly property bool dark: Commons.Color.background.hslLightness < 0.5
     readonly property color ink: lane.dark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0, 0, 0, 1)
