@@ -712,7 +712,11 @@ mod tests {
     fn opaque_sources_are_bound_to_account_and_message() {
         let mut store = ReaderStore::default();
         let key = store
-            .put("a", "m", Arc::new(prepare(&fixture(), "m", 0, json!({})).unwrap()))
+            .put(
+                "a",
+                "m",
+                Arc::new(prepare(&fixture(), "m", 0, json!({})).unwrap()),
+            )
             .unwrap();
         assert!(store.get("b", "m", &key).is_err());
         assert!(store.get("a", "other", &key).is_err());
@@ -858,7 +862,8 @@ mod tests {
             json!({"id":"m","payload":{"mimeType":"text/plain","headers":[],"body":{"data":"SGVsbG8"}}}),
         );
         let old_bytes = serde_json::to_vec(resource.as_ref()).unwrap().len();
-        let prepared = prepare_for_store_bounded(resource.clone(), "m", 0, old_bytes, json!({})).unwrap();
+        let prepared =
+            prepare_for_store_bounded(resource.clone(), "m", 0, old_bytes, json!({})).unwrap();
         assert!(prepared.fallback.is_some());
         assert_eq!(prepared.bytes().unwrap(), old_bytes);
         let rendered = render_prepared(
@@ -908,7 +913,11 @@ mod tests {
             json!(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("<p>Different</p>"));
         assert_ne!(
             first,
-            render(&prepare(&resource, "m", 0, json!({})).unwrap(), "first", json!({}))
+            render(
+                &prepare(&resource, "m", 0, json!({})).unwrap(),
+                "first",
+                json!({})
+            )
         );
     }
 }

@@ -17,6 +17,17 @@ Item {
   TestCase {
     name: "MessageRowLayout"
     when: windowShown
+    function test_the_selected_fill_keeps_the_same_gap_on_both_sides() {
+      row.width = 400
+      row.selected = true
+      waitForRendering(row)
+      var fill = findChild(row, "message-fill")
+      compare(fill.x, 6)
+      compare(row.width - fill.x - fill.width, 6)
+      compare(fill.height, row.height)
+      verify(fill.color.a > 0)
+      row.selected = false
+    }
     function test_time_stays_fixed_when_actions_appear() {
       row.hasCursor=false
       row.checked=false

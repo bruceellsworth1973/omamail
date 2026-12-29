@@ -433,15 +433,6 @@ Item {
   readonly property bool unifiedMailboxes: !!settings
     && settings.unifiedMailboxes === true
 
-  // Whether the bar draws an envelope for this.
-  //
-  // A settings file written before this existed keeps its icon because
-  // `applySettings` lays every default down first, so a missing key is
-  // already the manifest's `true` — the same way `unifiedCalendarView` gets
-  // its `false`. What "anything but a stored false" buys instead is the
-  // hand-edited `shell.json`: a `"false"` or a `0` in there is somebody's
-  // typo rather than an answer given in the interface, and a typo should not
-  // be what takes the icon away.
   readonly property bool showBarIcon: !settings || settings.showBarIcon !== false
 
   // Local address books and Google Contacts; see account/ContactBook.qml.
@@ -755,14 +746,6 @@ Item {
   // which is the same answer as having set none.
   readonly property string activeSignature: signatureFor(activeAccountId)
 
-  // The sign-off and the address of a *named* mailbox, which is not always the
-  // one on screen: a draft belongs to the mailbox the message it answers
-  // arrived in, and in a merged list that is routinely not the active account.
-  // Signing B's reply with A's name, or leaving A on the Cc of a reply from B,
-  // puts one identity's details into another's outgoing mail.
-  //
-  // Kept here rather than in the compose view for the same reason
-  // `activeSignature` was: the window never reaches into the account list.
   function signatureFor(accountId) {
     var entry = Accounts.find(accountList, String(accountId || ""))
     return entry ? String(entry.signature || "") : ""
@@ -782,12 +765,6 @@ Item {
   // The instance whose mailbox is on screen. Everything below forwards to it.
   property var current: null
 
-  // A mailbox that has not signed in yet has no address, and the id every
-  // account is addressed by *is* its address — so a half-added account cannot
-  // be named by activeId at all. Position is what addresses it until it learns
-  // its own name. Not persisted: a pending account that survives a restart is
-  // just a row waiting to be signed in, and the window should come back to the
-  // mailbox that actually has mail in it.
   property int activeIndex: -1
 
   function accountAt(index) {
@@ -823,17 +800,6 @@ Item {
     applyLiveHosts()
   }
 
-  // Which mailboxes are live, which is what earns a list.
-  //
-  // `active` gates every list load there is: `refresh` will not reload an
-  // already-loaded list without it, `onActiveChanged` is what asks for the
-  // first one, and the poll timer checks it before extending one. Leaving it
-  // on the visible account meant a merged list refreshed one mailbox's rows
-  // and left the others as they were — counts moved, mail did not. A merged
-  // view has every mailbox on screen at once, so every mailbox gets one.
-  //
-  // `windowOpen` travels with it for the same reason: `refresh` reloads a
-  // loaded list only for a mailbox the window is showing.
   function applyLiveHosts() {
     for (var i = 0; i < accountHosts.count; i++) {
       var host = accountHosts.objectAt(i)
@@ -887,12 +853,6 @@ Item {
   function switchToIndex(index) {
     var accounts = accountList ? accountList.accounts : []
     if (index < 0 || index >= accounts.length) return false
-    // Already the row the id names — but `activeIndex` can still be holding a
-    // draft opened before this call, and it outranks the id everywhere the
-    // editing row is worked out. Clearing it is the same correction `switchTo`
-    // makes above. Without it, Edit on a mailbox chosen while Add had a draft
-    // on screen opened that draft's empty form instead, and Remove then
-    // targeted the draft rather than the mailbox that was clicked.
     if (index === indexOfActiveAccount()) {
       if (activeIndex >= 0) {
         activeIndex = -1
@@ -921,13 +881,6 @@ Item {
       // `makeAccount` clears this the moment a real address arrives.
       pending: true
     }))
-    // This row is working state for the form, not an account yet. Persisting
-    // it here leaves a "New account" behind when Back cancels Add; the first
-    // successful configureAccount call is what saves it.
-    // Switching to it is the whole point, and it has to happen before the page
-    // opens: without this the setup page ran against whichever mailbox was
-    // already on screen, so adding an account showed the *existing* account's
-    // finished setup and there was no way through to signing a new one in.
     activeIndex = accountCount - 1
     refreshCurrent()
     accountAdded()
@@ -967,12 +920,6 @@ Item {
     // provider decides what it is about to be called.
     var named = Accounts.accountId(email, accounts[index].provider)
     if (accounts[index].id === named) return
-    // The other place an address reaches the list, and the other place one that
-    // is not an address can destroy a mailbox: an empty id means `accountId`
-    // could make nothing of what the provider reported, and writing it would
-    // replace a working row's address with a name that addresses nothing. A
-    // rename that cannot produce an id has nothing to offer, so it is refused
-    // rather than stored — the row keeps the address it already answers to.
     if (named === "") return
 
     // A profile may replace a configured alias with its canonical address,
@@ -1015,14 +962,6 @@ Item {
     return next
   }
 
-  // What a provider setup form saves: the address, non-secret client or server
-  // configuration, and which provider this row is. Written before the secret
-  // is tried, so a mailbox that fails to sign in still has its settings to
-  // correct rather than an empty form to fill in again.
-  // Answers whether the configuration was taken. A refused one — a
-  // collision with another mailbox — changes nothing, and the callers that
-  // go on to sign in must not: the secret just typed belongs to the mailbox
-  // that was refused, not to the one still standing at this row.
   function configureAccount(index, values) {
     var accounts = accountList.accounts
     if (index < 0 || index >= accounts.length) return false
@@ -1118,25 +1057,8 @@ Item {
 
   function saveAccounts(opts) {
     if (!accountsLoaded) return
-    // A nameless row is setup state, never a mailbox. There is no legitimate
-    // path that persists only one — Add waits for configureAccount, and the UI
-    // does not remove the final saved account — so refusing this write is the
-    // last line of defence against replacing every account with first-run.
-    //
-    // Only the mailboxes, never the form's own working row: a save triggered by
-    // one account used to carry whatever draft happened to be open along with
-    // it, stranding a row on disk that nothing could select or remove. The
-    // guard is applied to that stripped list rather than to what is in memory,
-    // so it is testing the bytes that are about to be written instead of
-    // trusting the two to agree.
     var writable = Accounts.savedOnly(accountList)
     if (!Accounts.hasSavedAccounts(writable)) return
-    // And no mailbox the list could name may go missing on the way to the
-    // payload. The guard above is about the list as a whole — one real mailbox
-    // in it is enough to satisfy it, which is exactly why it let a write
-    // through that had dropped a different, working account. This one is per
-    // row. Removal never arrives here as an omission: it goes through
-    // `remove` or `removeAt`, so the row is gone from `accountList` too.
     if (Accounts.dropsNamedMailbox(accountList, writable)) return
     var allowDrop = !!(opts && opts.allowDrop)
     if (!allowDrop && Accounts.dropsAnyId(lastPersistedIds, writable)) return
@@ -1211,17 +1133,6 @@ Item {
     // row so the existing credentials file still has somewhere to live.
     if (Accounts.count(loaded) === 0)
       loaded = Accounts.add(loaded, ({ email: "", clientId: "", clientSecret: "", pending: true }))
-    // Reading back our own write must change nothing. The list is watched so
-    // that an edit from outside is picked up, but every save triggers that
-    // watch — and reassigning the list re-derives every account's id, which
-    // resets its cache and its session. That is what made adding a mailbox
-    // flicker through several states: the window was rebuilding every account
-    // each time the file it had just written landed back.
-    //
-    // Compared on the saved rows alone, because that is all the write contains.
-    // Against the whole in-memory list an open draft would make every read-back
-    // look like an outside edit, and adopting it would destroy the row the user
-    // is typing into.
     if (accountsLoaded && Accounts.serialize(Accounts.savedOnly(loaded))
         === Accounts.serialize(Accounts.savedOnly(accountList)))
       return
@@ -1260,12 +1171,6 @@ Item {
   // this window's type at this window's measure — and the other two are there
   // for the messages whose own layout is carrying something.
   property string bodyMode: "reader"
-  // Off until somebody says otherwise, and then it stays said. Loading a
-  // remote image tells its host that this address opened this message, at this
-  // moment — the reason the answer was once asked for one message at a time.
-  // Asked for every message, it is a decision somebody makes once and should
-  // not be asked to make again on the next one; the switch that turns it on is
-  // in Settings, which is also the only place that can turn it back off.
   property bool alwaysShowImages: false
   property bool windowPrefsLoaded: false
   property string windowWritePayload: ""
@@ -1425,12 +1330,6 @@ Item {
     return (accountEmail !== "" ? accountEmail : "Omamail") + " · " + suffix
   }
 
-  // The switcher's model: every mailbox, its count, and why it is not usable.
-  // Deliberately not part of accountSummaries. That array is rebuilt from
-  // `unread`, `active`, `signedIn`, `busy` and `error`, so a poll replaces it
-  // twice a cycle with no account having changed — and a settings field built
-  // over it is destroyed and refilled under whoever is typing in it. This
-  // changes only when the account list does.
   readonly property var accountSignatures: {
     var out = []
     var accounts = accountList ? accountList.accounts : []
@@ -1569,13 +1468,6 @@ Item {
     return out
   }
 
-  // Which services are involved, which is what decides the rail and every
-  // button on it. Two Gmail mailboxes ask one provider's questions.
-  // What every mailbox in the merge can actually do, and which rail rows it
-  // has. Read off the hosts rather than their provider ids: each one has
-  // already narrowed its provider by the refusals its server reported and the
-  // mailboxes that turned out not to be there, and those arrive while the app
-  // is running. Reading them here is what makes the intersection follow them.
   readonly property var unifiedAbilities: {
     if (!unified) return []
     var _epoch = listEpoch
@@ -1870,14 +1762,6 @@ Item {
   readonly property bool canMoveToLabel: !unified
     && !!current && current.canMove
 
-  // Which service the mailbox on screen is, what mailboxes it has, and what it
-  // can be asked to do. Forwarded like everything else so a view never has to
-  // reach past `service` to find out.
-  //
-  // `providerId` stays the *visible* mailbox's even in a merged view: it
-  // decides what a query string means and what a setup page offers, both of
-  // which belong to one account. What a merged list may *do* comes from
-  // `Unified.everyMailboxCan` rather than from here.
   readonly property string providerId: current ? current.providerId : Provider.DEFAULT_ID
   readonly property var mailboxes: unified
     ? (unifiedSnapshot.mailboxes || [])
@@ -1933,16 +1817,6 @@ Item {
   // address rather than from the list. Intersecting it would hide the compose
   // button because one mailbox in the merge cannot send.
   readonly property bool canSend: !current || current.canSend
-  // Whether this account's listing is one row per conversation, and everything
-  // the reader's rail is drawn from. Forwarded like every other account fact:
-  // the views are given one object and never reach past it, so a property the
-  // facade does not name is a property the window reads as `undefined` — which
-  // is what the conversation count on a row was doing.
-  //
-  // `showsConversations` is `Provider.can(..., "conversations")`, so a merged
-  // list intersects it like every other capability: a list holding a JMAP
-  // account's threads beside a mailbox that has none would draw a member count
-  // on the rows that happened to carry one and nothing on the rest.
   readonly property bool showsConversations: unified
     ? !!(unifiedSnapshot.capabilities && unifiedSnapshot.capabilities.conversations)
     : (!!current && current.showsConversations)
@@ -2040,13 +1914,6 @@ Item {
 
 
   readonly property string resultSummary: current ? current.resultSummary : ""
-  // ------------------------------------------------------- the open message
-  //
-  // A reader shows one message, and a message belongs to one mailbox however
-  // many the list was made of. `reading` is that mailbox: the one the
-  // selection was routed to in a unified view, and the visible one otherwise.
-  // Everything below forwards from it, so the reader, the invitation card and
-  // the attachment row never learn which of the two they are in.
   readonly property var reading: unified ? selectionHost : current
 
   // Composed on the way back out, because the panel compares this against the
@@ -2182,12 +2049,6 @@ Item {
   // an age from one mailbox is not a claim about all of them.
   readonly property string syncedLabel: current ? current.syncedLabel : ""
 
-  // ------------------------------------------------------------ undo history
-  // Every move and delete across the mailboxes, the last hundred of them,
-  // newest last. It lives here rather than in the window so closing the window
-  // keeps it. A step is the messages and where they were before it, and taking
-  // it back or doing it again is the same thing: ask where they are now (that
-  // is the step the other way), then put them where the step says.
   property var moveHistory: UndoHistory.empty()
   property bool moveHistoryBusy: false
   readonly property bool canUndoMove: backendCanUndoMoves && !moveHistoryBusy
@@ -2335,12 +2196,6 @@ Item {
   }
   readonly property bool canManageLabels: !!current && current.labelActions.canManageLabels
 
-  // A label change is dispatched to the account that owned the menu or
-  // dialog it was asked in, named by its id — not to whichever account is
-  // open when the answer arrives. A label id is a folder name on IMAP and
-  // two accounts can hold the same one, so the open account is no guide;
-  // and an account removed in the meantime gets nothing, with a word about
-  // it. No id at all means the open account, for a caller with no menu.
   function labelOwner(accountId, mustBeReady) {
     var id = String(accountId || "")
     var owner = id === "" ? current : findAccount(id)
@@ -2568,13 +2423,6 @@ Item {
     if (host) host.saveAttachment(sourceIdFor(messageId), attachment)
   }
 
-  // Whether this attachment of this message is being written out.
-  //
-  // The merged map is keyed by mailbox and attachment, because two mailboxes
-  // can be saving attachments whose ids collide — an IMAP part id is a number
-  // in a tree, not something unique across servers. A view holds an attachment
-  // and the message it hangs off; composing the key from those is the
-  // service's job, like every other id it issues.
   function attachmentIsSaving(messageId, attachmentId) {
     var key = String(attachmentId || "")
     if (key === "") return false
@@ -2659,13 +2507,6 @@ Item {
     return -1
   }
 
-  // Which row the setup page is editing. `activeIndex` is the override a row
-  // with no id needs — it cannot be named — and the active account's own
-  // position answers for every other row. One function because three callers
-  // used to spell this out for themselves and a fourth, the Remove button,
-  // spelled it differently: it asked `indexOfActiveAccount()` alone, so on the
-  // page of a freshly added mailbox it named the mailbox that was on screen
-  // before the add, and removing it deleted a working account.
   function editingIndex() {
     return activeIndex >= 0 ? activeIndex : indexOfActiveAccount()
   }
@@ -2747,12 +2588,6 @@ Item {
   // a retry cannot be addressed to whichever mailbox happened to be visible.
   function forwardReplyFailure(index, sendId) {
     var host = accountAt(index)
-    // Not in a merged list. The switch exists so a retry cannot be addressed
-    // to whichever mailbox happened to be visible, and in a merged view the
-    // draft already names its own — `composeAccountId` seeded it from the
-    // message it answers. Switching there would also drop the reader out of
-    // the combined view to report a failure, which is not what was asked for,
-    // and it would do it behind `App.switchAccount`'s back.
     if (host && host !== current && !unified) switchToIndex(index)
     replyFailed(String(sendId || ""))
   }

@@ -163,8 +163,8 @@ Item {
       root.finishedIds = result.finishedIds || []
       root.attention = result.attention === true
       root.attentionByMessage = result.attentionByMessage || ({})
-      root.eventLooks = result.eventLooks || ({})
       root.activeEventLooks = Number(result.activeEventLooks) || 0
+      root.eventLooks = result.eventLooks || ({})
       root.pendingJobs = null
       root.jobs = next
       var news = result.newlyFinished || []

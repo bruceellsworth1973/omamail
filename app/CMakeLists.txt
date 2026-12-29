@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(omamail-app VERSION 0.11.5 LANGUAGES CXX)
+project(omamail-app VERSION 0.11.6 LANGUAGES CXX)
 
 # The smoke-test handshake follows the same contract as the bundled backend.
 set(OMAMAIL_API_CONTRACT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../backend-api.json")
@@ -152,7 +152,7 @@ if(BUILD_TESTING)
   target_compile_definitions(tst_process PRIVATE
     PYTHON_EXECUTABLE="${Python3_EXECUTABLE}"
     RPC_BACKEND_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/rpc_backend.py")
-  set_tests_properties(tst_resources tst_notifications PROPERTIES
+  set_tests_properties(tst_settings tst_resources tst_notifications PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   add_test(NAME notification_source_boundary
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_notification_sources.py")

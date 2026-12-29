@@ -88,8 +88,14 @@ fn store_in(directory: &Path, data_uri: &str) -> Result<String, &'static str> {
 pub fn keep_original(url: &str, bytes: &[u8]) -> Result<(), &'static str> {
     let directory = IMAGE_DIRECTORY
         .as_deref()
-        .filter(|directory| is_stored_in(directory, url))
         .ok_or("public_image_store_unavailable")?;
+    keep_original_in(directory, url, bytes)
+}
+
+fn keep_original_in(directory: &Path, url: &str, bytes: &[u8]) -> Result<(), &'static str> {
+    if !is_stored_in(directory, url) {
+        return Err("public_image_store_unavailable");
+    }
     let name = url.rsplit('/').next().ok_or("public_image_refused")?;
     write_once(&directory.join(ORIGINALS), name, bytes)?;
     Ok(())
@@ -143,9 +149,12 @@ fn is_stored_in(directory: &Path, value: &str) -> bool {
 }
 
 pub fn clear() {
-    let Some(directory) = IMAGE_DIRECTORY.as_deref() else {
-        return;
-    };
+    if let Some(directory) = IMAGE_DIRECTORY.as_deref() {
+        clear_in(directory);
+    }
+}
+
+fn clear_in(directory: &Path) {
     for directory in [directory.join(ORIGINALS), directory.to_owned()] {
         if let Ok(entries) = std::fs::read_dir(directory) {
             for entry in entries.flatten() {
@@ -200,6 +209,27 @@ mod tests {
         assert_eq!(store_in(&directory, &data_uri).unwrap(), url);
         assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
         assert!(is_stored_in(&directory, &url));
+        std::fs::remove_dir_all(directory.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_original_is_kept_beside_the_shown_image_under_its_name() {
+        let directory = scratch_images("original");
+        let url = store_in(&directory, "data:image/gif;base64,R0lGODlh").unwrap();
+        keep_original_in(&directory, &url, b"GIF89a full size").unwrap();
+        let name = url.rsplit('/').next().unwrap();
+        assert_eq!(
+            std::fs::read(directory.join(ORIGINALS).join(name)).unwrap(),
+            b"GIF89a full size"
+        );
+        assert_eq!(std::fs::read(directory.join(name)).unwrap(), b"GIF89a");
+        assert_eq!(
+            keep_original_in(&directory, "file:///etc/passwd", b"x"),
+            Err("public_image_store_unavailable")
+        );
+        clear_in(&directory);
+        assert!(!directory.join(name).exists());
+        assert!(!directory.join(ORIGINALS).join(name).exists());
         std::fs::remove_dir_all(directory.parent().unwrap()).unwrap();
     }
 
