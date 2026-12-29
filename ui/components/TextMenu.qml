@@ -26,15 +26,18 @@ Item {
   property var target: null
   // The link under the pointer when it opened, or "" for none.
   property string link: ""
+  property string image: ""
   property int cursorIndex: -1
   readonly property bool opened: menu.opened
   readonly property bool hasSelection: !!target && String(target.selectedText || "") !== ""
-  readonly property var menuRows: [cutRow, copyRow, pasteRow, selectAllRow, openLinkRow, copyLinkRow]
+  readonly property var menuRows: [cutRow, copyRow, pasteRow, selectAllRow, copyImageRow, saveImageRow, openLinkRow, copyLinkRow]
 
   readonly property alias cutRow: cutRow
   readonly property alias copyRow: copyRow
   readonly property alias pasteRow: pasteRow
   readonly property alias selectAllRow: selectAllRow
+  readonly property alias copyImageRow: copyImageRow
+  readonly property alias saveImageRow: saveImageRow
   readonly property alias openLinkRow: openLinkRow
   readonly property alias copyLinkRow: copyLinkRow
 
@@ -43,6 +46,8 @@ Item {
   // before it pastes text, and only it knows how.
   signal pasteRequested(var target)
   signal openLinkRequested(string url)
+  signal copyImageRequested(string source)
+  signal saveImageRequested(string source)
 
   anchors.fill: parent
   z: 50
@@ -50,10 +55,11 @@ Item {
   property real anchorX: 0
   property real anchorY: 0
 
-  function openAt(item, sceneX, sceneY, url) {
+  function openAt(item, sceneX, sceneY, url, imageSource) {
     if (!item) return
     target = item
     link = String(url || "")
+    image = String(imageSource || "")
     var local = root.mapFromGlobal(sceneX, sceneY)
     anchorX = local.x
     anchorY = local.y
@@ -146,6 +152,7 @@ Item {
       }
       MenuRow {
         id: copyRow
+        visible: root.image === "" || root.hasSelection
         enabled: root.hasSelection
         text: "Copy"
         onActivated: root.copySelection()
@@ -161,6 +168,24 @@ Item {
         visible: root.editable
         text: "Select all"
         onActivated: { var item = root.target; menu.close(); if (item) item.selectAll() }
+      }
+
+      MenuSeparatorLine {
+        visible: root.image !== "" && copyRow.visible
+        width: menu.width - menu.leftPadding - menu.rightPadding
+        lineColor: root.textColor
+      }
+      MenuRow {
+        id: copyImageRow
+        visible: root.image !== ""
+        text: "Copy image"
+        onActivated: { var source = root.image; menu.close(); root.copyImageRequested(source) }
+      }
+      MenuRow {
+        id: saveImageRow
+        visible: root.image !== ""
+        text: "Download image"
+        onActivated: { var source = root.image; menu.close(); root.saveImageRequested(source) }
       }
 
       MenuSeparatorLine {

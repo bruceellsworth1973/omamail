@@ -161,11 +161,12 @@ Rectangle {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     anchors.margins: Style.space(18)
-    contentWidth: width
+    anchors.rightMargin: 0
+    contentWidth: width - Style.space(18)
     contentHeight: content.implicitHeight + Style.space(18)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: OverlayScrollBar {}
 
     Column {
       id: content

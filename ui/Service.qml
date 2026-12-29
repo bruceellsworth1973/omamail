@@ -550,6 +550,23 @@ Item {
     return true
   }
 
+  function copyImageFile(type, path, callback) {
+    if (platform && typeof platform.setClipboardImage === "function") {
+      var copied = platform.setClipboardImage(String(path))
+      callback(copied ? ({ok:true}) : ({ok:false,error:"The clipboard refused the image"}))
+      return
+    }
+    var request = hostProcessComponent.createObject(root, {
+      operation: "result", callback: callback,
+      command: [root.pluginDir + "/scripts/attachment.sh", "copy", String(type), String(path)]
+    })
+    if (!request) {
+      callback(({ok:false,error:"Could not start the clipboard helper"}))
+      return
+    }
+    request.running = true
+  }
+
   function clipboardAttachment(directory, callback) {
     if (platform && typeof platform.clipboardAttachment === "function")
       return platform.clipboardAttachment(String(directory || ""), callback)
@@ -2291,6 +2308,8 @@ Item {
     if (reading) return reading.fetchDisplayImage(source, callback)
     if (typeof callback === "function") callback("")
   }
+  function copyImage(source) { if (reading) reading.copyImage(source) }
+  function saveImage(source) { if (reading) reading.saveImage(source) }
   function rsvp(response) { if (reading) reading.rsvp(response) }
   function rsvpMailOnly(response) { if (reading) reading.rsvpMailOnly(response) }
   function unsubscribe() { if (reading) reading.unsubscribe() }

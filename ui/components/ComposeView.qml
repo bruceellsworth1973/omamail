@@ -1799,6 +1799,7 @@ DropArea {
       implicitHeight: contentHeight
       clip: true
       model: root.fromIdentities
+      ScrollBar.vertical: OverlayScrollBar {}
 
       delegate: Rectangle {
         id: fromRow
@@ -1891,20 +1892,19 @@ DropArea {
     anchors.right: parent.right
     anchors.bottom: attachStrip.top
     anchors.leftMargin: Style.space(18)
-    anchors.rightMargin: Style.space(18)
     anchors.topMargin: Style.space(12)
-    contentWidth: width
+    contentWidth: width - Style.space(18)
     contentHeight: bodyEdit.height
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: OverlayScrollBar {}
 
     TextEdit {
       id: bodyEdit
       objectName: "compose-body-editor"
       TextMenuTrigger {}
       activeFocusOnTab: true
-      width: bodyFlick.width
+      width: bodyFlick.contentWidth
       // Tall enough to fill the visible area even when the draft is short.
       // A TextEdit sized to its text leaves the space below it belonging to
       // the Flickable, so clicking into the empty part of a mostly-empty
@@ -1934,6 +1934,7 @@ DropArea {
   Rectangle {
     objectName: "compose-body-restore-flash"
     anchors.fill: bodyFlick
+    anchors.rightMargin: Style.space(18)
     z: bodyFlick.z + 1
     enabled: false
     color: root.accentColor
@@ -1955,18 +1956,17 @@ DropArea {
       WheelScroller { view: attachFlick }
       anchors.fill: parent
       anchors.leftMargin: Style.space(18)
-      anchors.rightMargin: Style.space(18)
       anchors.topMargin: Style.space(4)
       visible: root.draftAttachments.length > 0
       clip: true
-      contentWidth: width
+      contentWidth: width - Style.space(18)
       contentHeight: attachList.height
       boundsBehavior: Flickable.StopAtBounds
-      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+      ScrollBar.vertical: OverlayScrollBar {}
 
       Column {
         id: attachList
-        width: attachFlick.width
+        width: attachFlick.contentWidth
         spacing: Style.space(8)
 
         Repeater {

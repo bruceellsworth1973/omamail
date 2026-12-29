@@ -463,7 +463,7 @@ FocusScope {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         WheelScroller { view: answerFlick }
-        QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
+        QQC.ScrollBar.vertical: OverlayScrollBar {}
         Column {
           id: chat
           y: Math.max(0, answerFlick.height - implicitHeight)
@@ -700,7 +700,7 @@ FocusScope {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         WheelScroller { view: pendingRows }
-        QQC.ScrollBar.vertical: QQC.ScrollBar {}
+        QQC.ScrollBar.vertical: OverlayScrollBar {}
         Column {
           id: pendingContent
           width: pendingRows.width
@@ -780,6 +780,11 @@ FocusScope {
           height: Math.min(Style.space(140), Math.max(Style.space(28), field.contentHeight + field.topPadding + field.bottomPadding))
           contentWidth: availableWidth
           clip: true
+          QQC.ScrollBar.vertical: OverlayScrollBar {
+            parent: inputScroll
+            x: inputScroll.width - width
+            height: inputScroll.height
+          }
           QQC.TextArea {
             id: field
             objectName: "agent-prompt-field"
@@ -861,7 +866,7 @@ FocusScope {
       readonly property HoverGate hoverGate: HoverGate {}
       onCurrentIndexChanged: hoverGate.keyboardMoved()
       spacing: Style.space(4)
-      QQC.ScrollBar.vertical: QQC.ScrollBar {}
+      QQC.ScrollBar.vertical: OverlayScrollBar {}
       footer: Flow {
         width: historyList.width
         spacing: Style.space(8)

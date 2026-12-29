@@ -81,7 +81,7 @@ Rectangle {
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
     interactive: contentHeight > height
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: OverlayScrollBar {}
 
     // An interactive Flickable accepts the press itself, so the dismiss
     // MouseArea underneath stops seeing clicks on the sheet — which is exactly

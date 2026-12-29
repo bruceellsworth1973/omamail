@@ -70,6 +70,10 @@ QtObject {
     return !!host && typeof host.setClipboard === "function" && host.setClipboard(String(text || ""))
   }
 
+  function setClipboardImage(path) {
+    return !!host && typeof host.setClipboardImage === "function" && host.setClipboardImage(String(path || ""))
+  }
+
   function showNotification(id, title, body, accountId, messageId) {
     return !!host && typeof host.showNotification === "function"
       && host.showNotification(String(id), String(title), String(body),

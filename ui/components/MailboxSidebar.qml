@@ -71,7 +71,7 @@ Item {
     contentHeight: column.implicitHeight + Style.space(12)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: OverlayScrollBar {}
 
     Column {
       id: column

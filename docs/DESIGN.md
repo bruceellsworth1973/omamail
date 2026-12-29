@@ -94,6 +94,10 @@ Equal edges and gaps are layout invariants. Verify their resolved bounds at repr
 
 A scrollbar belongs to the viewport that scrolls and sits on that region's outer edge. Text and row padding live inside the viewport; they must not inset the scrollbar into the content column. When content needs clearance from the scrollbar, reserve it deliberately inside the content rather than moving the scroll owner.
 
+"it should have the same scrollbars we built for eidos"
+
+"note Inbox has gutter.  that same style should reflect through all sections of the app for consistency and readability"
+
 ## Sidebar
 
 The sidebar is a compound component with four roles:
@@ -127,6 +131,8 @@ Unread state is redundant by design: dot, weight, and brighter subject. Hover is
 - hover says only that the pointer is over a row.
 
 Selected and hovered fills extend to the list/splitter edge. Text padding is inside the row; viewport margins must not create a dead strip that breaks the relationship between row and reader.
+
+"the content does run to the edge, but the content also has a gap.  that is additive"
 
 Quick actions may appear on hover or selection, but their layout space should not make text jump. Right-click first establishes the action target, then opens the contextual menu. The menu remains associated with that message even if the list changes underneath it; if the message disappears, the menu dismisses rather than acting on a new row at the same index.
 

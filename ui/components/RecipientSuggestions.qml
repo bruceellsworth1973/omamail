@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC
 import qs.Commons
 
 Rectangle {
@@ -58,6 +59,7 @@ Rectangle {
     anchors.margins: Style.space(2)
     clip: true
     model: root.contacts
+    QQC.ScrollBar.vertical: OverlayScrollBar {}
 
     delegate: Rectangle {
       id: suggestion

@@ -37,17 +37,7 @@ Flickable {
   flickableDirection: Flickable.HorizontalFlick
   interactive: contentWidth > width
 
-  QQC.ScrollBar.horizontal: QQC.ScrollBar {
-    id: scrollBar
-    policy: root.interactive ? QQC.ScrollBar.AlwaysOn : QQC.ScrollBar.AlwaysOff
-    background: Item {}
-    contentItem: Rectangle {
-      implicitWidth: 6
-      implicitHeight: 6
-      radius: 3
-      color: Qt.alpha(root.textColor, scrollBar.pressed ? 0.7 : 0.3)
-    }
-  }
+  QQC.ScrollBar.horizontal: OverlayScrollBar { id: scrollBar }
 
   function revealCurrent() {
     for (var i = 0; i < mailboxes.length; i++) {

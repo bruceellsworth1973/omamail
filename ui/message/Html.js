@@ -746,6 +746,18 @@ function isPreparedImage(value) {
     || /^file:\/\/\/[A-Za-z0-9._~\/%-]+\/omamail\/images\/[0-9a-f]{64}\.(png|jpg|gif|webp|bmp)$/.test(String(value || ""))
 }
 
+function preparedImageType(value) {
+  var match = String(value || "").match(/^data:image\/([a-z]+);|\.([a-z]+)$/i)
+  var kind = match ? String(match[1] || match[2]).toLowerCase() : ""
+  return kind === "jpg" ? "jpeg" : kind
+}
+
+function originalImagePath(value) {
+  if (!isPreparedImage(value) || isRasterDataImage(value)) return ""
+  return decodeURIComponent(String(value).substring("file://".length))
+    .replace(/\/([^\/]+)$/, "/original/$1")
+}
+
 function isRasterDataImage(value) {
   var match = String(value || "").match(
     /^data:image\/(png|jpe?g|gif|webp|bmp);base64,([A-Za-z0-9+/]*={0,2})$/i)

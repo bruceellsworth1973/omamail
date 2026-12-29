@@ -174,7 +174,7 @@ Item {
         // Keeps the keyboard's row on screen once the list is longer than the
         // card, which is the case this whole component exists for.
         onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-        QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
+        QQC.ScrollBar.vertical: OverlayScrollBar {}
 
         delegate: Rectangle {
           id: labelRow

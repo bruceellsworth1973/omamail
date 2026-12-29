@@ -22,6 +22,7 @@ ListView {
   property bool selectionActive: false
   property var shownRowIds: []
   property int loadStartCount: -1
+  readonly property real gutter: Style.space(6)
 
   readonly property var checkedRowSet: {
     var set = Object.create(null)
@@ -127,7 +128,7 @@ ListView {
   cacheBuffer: Math.max(0, height * 4)
   topMargin: Style.space(6)
   bottomMargin: Style.space(12)
-  Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
+  Controls.ScrollBar.vertical: OverlayScrollBar {}
   onAtYEndChanged: loadMoreSoon()
   Component.onCompleted: syncShownRows()
 
@@ -140,7 +141,8 @@ ListView {
       ? root.service.messages[Model.indexById(root.service.messages, rowId)] : undefined
     property var modelData: listedSummary || ({})
     onListedSummaryChanged: if (listedSummary) modelData = listedSummary
-    width: ListView.view ? ListView.view.width : 0
+    x: root.gutter
+    width: Math.max(0, root.width - 2 * root.gutter)
     hoverGate: root.hoverGate
 
     summary: modelData
@@ -220,7 +222,7 @@ ListView {
       Button {
         objectName: "load-more"
         anchors.right: parent.right
-        anchors.rightMargin: Style.space(8)
+        anchors.rightMargin: Style.space(14)
         anchors.verticalCenter: parent.verticalCenter
         visible: root.service.hasMore
         text: root.service.listLoading ? "Loading" : "Load more"

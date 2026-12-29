@@ -46,6 +46,7 @@ public:
 
     Q_INVOKABLE bool openExternal(const QString &urlOrPath);
     Q_INVOKABLE bool setClipboard(const QString &text);
+    Q_INVOKABLE bool setClipboardImage(const QString &path);
     Q_INVOKABLE bool showNotification(const QString &id, const QString &title,
                                       const QString &body, const QString &accountId,
                                       const QString &messageId);

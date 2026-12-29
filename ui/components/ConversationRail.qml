@@ -142,11 +142,12 @@ Item {
     contentHeight: stopColumn.implicitHeight + Style.space(16)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    ScrollBar.vertical: OverlayScrollBar {}
 
     Column {
       id: stopColumn
-      width: railFlick.width
+      x: Style.space(6)
+      width: railFlick.width - Style.space(12)
       spacing: 0
 
       Repeater {
@@ -181,7 +182,7 @@ Item {
     // line that broke at the open message. The circle and the segment are
     // both centred on this instead, and the segment lands on a whole pixel so
     // it is one pixel wide rather than two half-shaded ones.
-    readonly property real axis: Style.space(10) + Style.space(11) / 2
+    readonly property real axis: Style.space(4) + Style.space(11) / 2
     readonly property real lineWidth: Math.max(1, Style.space(1))
     readonly property real lineX: Math.round(axis - lineWidth / 2)
 
@@ -246,7 +247,7 @@ Item {
       anchors.left: parent.left
       anchors.leftMargin: node.x + Style.space(22)
       anchors.right: parent.right
-      anchors.rightMargin: Style.space(10)
+      anchors.rightMargin: Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(2)
 

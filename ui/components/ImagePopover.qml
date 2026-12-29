@@ -28,6 +28,8 @@ Item {
   // is refused here even if a caller forgets to go through the worker.
   property bool refused: false
 
+  signal menuRequested(real sceneX, real sceneY)
+
   anchors.fill: parent
   z: 60
 
@@ -90,6 +92,16 @@ Item {
         height: status === Image.Ready
           ? Math.min(implicitHeight, root.height - Style.space(120))
           : Style.space(120)
+
+        MouseArea {
+          anchors.fill: parent
+          acceptedButtons: Qt.RightButton
+          enabled: picture.status === Image.Ready
+          onPressed: function(mouse) {
+            var scene = picture.mapToGlobal(mouse.x, mouse.y)
+            root.menuRequested(scene.x, scene.y)
+          }
+        }
 
         Text {
           anchors.centerIn: parent

@@ -2213,14 +2213,15 @@ Item {
           anchors.fill: parent
           anchors.margins: Style.space(18)
           anchors.topMargin: parent.pageTop
+          anchors.rightMargin: 0
           // The chooser and the forms share this page: the Loader below picks
           // which. Hiding it for one of them is a blank window.
           visible: root.showSetup || root.showPicker
-          contentWidth: width
+          contentWidth: width - Style.space(18)
           contentHeight: setupHolder.implicitHeight
           clip: true
           boundsBehavior: Flickable.StopAtBounds
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          ScrollBar.vertical: OverlayScrollBar {}
 
           // A holder the width of the viewport, so the page below can centre
           // against something real. Anchoring beats arithmetic here: a
@@ -2228,7 +2229,7 @@ Item {
           // the Flickable's own width lands before that reparenting settles.
           Item {
             id: setupHolder
-            width: setupFlick.width
+            width: setupFlick.contentWidth
             implicitHeight: setup.implicitHeight
 
           // Setups that share nothing but their place on screen: a chooser for
@@ -2317,11 +2318,12 @@ Item {
           anchors.right: parent.right
           anchors.top: parent.top
           anchors.bottom: parent.bottom
+          anchors.rightMargin: -settingsArea.anchors.rightMargin
           contentWidth: width
           contentHeight: settingsHolder.implicitHeight
           clip: true
           boundsBehavior: Flickable.StopAtBounds
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          ScrollBar.vertical: OverlayScrollBar {}
 
           Item {
             id: settingsHolder
