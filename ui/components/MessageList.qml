@@ -22,7 +22,6 @@ ListView {
   property bool selectionActive: false
   property var shownRowIds: []
   property int loadStartCount: -1
-  readonly property real gutter: Style.space(6)
 
   readonly property var checkedRowSet: {
     var set = Object.create(null)
@@ -141,8 +140,7 @@ ListView {
       ? root.service.messages[Model.indexById(root.service.messages, rowId)] : undefined
     property var modelData: listedSummary || ({})
     onListedSummaryChanged: if (listedSummary) modelData = listedSummary
-    x: root.gutter
-    width: Math.max(0, root.width - 2 * root.gutter)
+    width: ListView.view ? ListView.view.width : 0
     hoverGate: root.hoverGate
 
     summary: modelData

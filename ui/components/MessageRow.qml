@@ -8,7 +8,7 @@ import "../keys/Keymap.js" as Keymap
 // One message in the list. Unread is carried by weight and by the dot on the
 // left, never by colour alone — the accent is a theme value that some themes
 // put close to the foreground.
-Rectangle {
+Item {
   id: root
 
   required property var summary
@@ -108,11 +108,18 @@ Rectangle {
 
   width: parent ? parent.width : 0
   implicitHeight: body.implicitHeight + Style.space(14)
-  radius: Style.cornerRadius
-  // The checkbox identifies bulk selection independently of the reader fill.
-  color: selected || hasCursor || checked
-    ? Style.selectedFillFor(textColor, accentColor)
-    : (hot ? Style.hoverFillFor(textColor, accentColor) : "transparent")
+
+  Rectangle {
+    objectName: "message-fill"
+    anchors.fill: parent
+    anchors.leftMargin: Style.space(6)
+    anchors.rightMargin: Style.space(6)
+    radius: Style.cornerRadius
+    // The checkbox identifies bulk selection independently of the reader fill.
+    color: root.selected || root.hasCursor || root.checked
+      ? Style.selectedFillFor(root.textColor, root.accentColor)
+      : (root.hot ? Style.hoverFillFor(root.textColor, root.accentColor) : "transparent")
+  }
 
   MouseArea {
     id: mouse
@@ -157,7 +164,7 @@ Rectangle {
 
   Rectangle {
     anchors.left: parent.left
-    anchors.leftMargin: Style.space(1)
+    anchors.leftMargin: Style.space(7)
     anchors.top: parent.top
     anchors.topMargin: Style.space(12)
     width: Style.space(5)
@@ -172,9 +179,9 @@ Rectangle {
     anchors.left: parent.left
     anchors.right: parent.right
     // Align message text with the reader and header content.
-    anchors.leftMargin: Style.space(8)
+    anchors.leftMargin: Style.space(14)
     // Align text with the action glyph, rather than its padded hit target.
-    anchors.rightMargin: Style.space(2) + (Style.space(24) - Style.font.iconSmall) / 2
+    anchors.rightMargin: Style.space(8) + (Style.space(24) - Style.font.iconSmall) / 2
     anchors.verticalCenter: parent.verticalCenter
     spacing: Style.space(2)
 
@@ -301,7 +308,7 @@ Rectangle {
     id: actions
     objectName: "message-actions"
     anchors.right: parent.right
-    anchors.rightMargin: Style.space(2)
+    anchors.rightMargin: Style.space(8)
     y: body.y + subject.y + (body.height - subject.y - height) / 2
     spacing: 0
     visible: root.hot || root.summary.starred || root.selectionMode
